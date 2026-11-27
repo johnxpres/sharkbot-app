@@ -183,7 +183,7 @@ def _read_body(environ):
 
 
 def _page_bytes(environ):
-    page = _ROOT / "sharkbot" / "web" / "index.html"
+    page = _ROOT / "web" / "index.html"
     if page.exists():
         return page.read_bytes()
     return b"<!doctype html><title>sharkbot</title><h1>missing page</h1>"
