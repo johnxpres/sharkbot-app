@@ -1,0 +1,2738 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Shark Exchange — Index Cross bot</title>
+<style>
+  :root {
+    --bg: #0d1117;
+    --panel: #161b22;
+    --panel-2: #1c2330;
+    --line: #2a3340;
+    --text: #e6edf3;
+    --muted: #8b949e;
+    --green: #3fb950;
+    --red: #f85149;
+    --amber: #d29922;
+    --blue: #58a6ff;
+    --purple: #bc8cff;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font: 14px/1.5 ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    -webkit-font-smoothing: antialiased;
+  }
+  header {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    flex-wrap: wrap;
+    padding: 14px 20px;
+    background: var(--panel);
+    border-bottom: 1px solid var(--line);
+    position: sticky;
+    top: 0;
+    z-index: 10;
+  }
+  h1 {
+    font-size: 15px;
+    margin: 0;
+    font-weight: 650;
+    letter-spacing: .2px;
+  }
+  .chip {
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: .6px;
+    padding: 3px 9px;
+    border-radius: 999px;
+    text-transform: uppercase;
+    border: 1px solid transparent;
+  }
+  .chip.paper { background: #1f3a5f; color: var(--blue); border-color: #2b4f7d; }
+  .chip.live { background: #4a1d1d; color: var(--red); border-color: #7d2b2b; }
+  .chip.run { background: #16351f; color: var(--green); border-color: #23552f; }
+  .chip.stopped { background: #2c2c2c; color: var(--muted); border-color: #3a3a3a; }
+  .spacer { flex: 1; }
+  .btn-group { display: flex; gap: 8px; }
+
+  /* quick order inputs in the top ribbon */
+  .ribbon {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 5px 10px 5px 12px;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    background: #12161d;
+  }
+  .ribbon .rfields { display: flex; align-items: center; gap: 10px; }
+  .ribbon .rfield { display: flex; flex-direction: column; gap: 2px; }
+  .ribbon .rlabel {
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: .5px;
+    text-transform: uppercase;
+    color: var(--muted);
+    white-space: nowrap;
+  }
+  .ribbon input {
+    width: 92px;
+    font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+    font-size: 13px;
+    font-variant-numeric: tabular-nums;
+    padding: 4px 7px;
+    border-radius: 5px;
+    border: 1px solid var(--line);
+    background: #0a0d12;
+    color: var(--text);
+  }
+  .ribbon input:focus {
+    outline: none;
+    border-color: var(--blue);
+    box-shadow: 0 0 0 2px rgba(88, 166, 255, .18);
+  }
+  .ribbon input:disabled { opacity: .5; }
+  /* schedule timer — shown in the ribbon while auto rounds are on */
+  .ribbon .rtimer {
+    display: flex; align-items: center; gap: 12px;
+    padding-left: 12px; border-left: 1px solid var(--line);
+  }
+  .ribbon .rtimer[hidden] { display: none; }
+  .rtimer .rt-block { display: flex; flex-direction: column; gap: 2px; }
+  .rtimer .rt-label {
+    font-size: 10px; font-weight: 700; letter-spacing: .5px;
+    text-transform: uppercase; color: var(--muted); white-space: nowrap;
+  }
+  .rtimer .rt-value {
+    font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+    font-size: 13px; font-weight: 700; font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+  .rtimer .rt-state {
+    font-size: 11px; font-weight: 700; padding: 3px 9px;
+    border-radius: 999px; border: 1px solid var(--line);
+    color: var(--muted); white-space: nowrap;
+  }
+  .rtimer .rt-state.warm { color: var(--amber); border-color: #57430f; background: #3a2d0d; }
+  .rtimer .rt-state.run { color: var(--green); border-color: #1c4d2b; background: #0f2a18; }
+  .rtimer .rt-state.rest { color: var(--blue); border-color: #1b3a5c; background: #0d2233; }
+  .ribbon button { padding: 6px 11px; font-size: 12px; }
+  .danger-zone { margin-left: 12px; padding-left: 16px; border-left: 1px solid var(--line); }
+  header.live-mode { border-bottom: 2px solid var(--red); background: #1e1214; }
+  .chip.ok { background: #16351f; color: var(--green); border-color: #23552f; }
+  .chip.err { background: #3d1717; color: #ff9a94; border-color: #5c2020; }
+
+  .modeToggle {
+    display: inline-flex;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    overflow: hidden;
+  }
+  .modeToggle button {
+    border: none;
+    border-radius: 0;
+    background: transparent;
+    color: var(--muted);
+    padding: 7px 14px;
+    font-size: 12px;
+    font-weight: 700;
+    letter-spacing: .5px;
+    text-transform: uppercase;
+  }
+  .modeToggle button:hover:not(:disabled) { background: #161c26; }
+  .modeToggle button.active { background: #1f3a5f; color: var(--blue); }
+  .modeToggle button.active.live { background: #4a1d1d; color: var(--red); }
+  .modeToggle button:disabled { opacity: .45; cursor: not-allowed; }
+
+  button {
+    font: inherit;
+    font-weight: 600;
+    font-size: 13px;
+    padding: 7px 14px;
+    border-radius: 6px;
+    border: 1px solid var(--line);
+    background: var(--panel-2);
+    color: var(--text);
+    cursor: pointer;
+    transition: background .12s, border-color .12s, opacity .12s;
+  }
+  button:hover:not(:disabled) { background: #242c3a; border-color: #3a4453; }
+  button:disabled { opacity: .45; cursor: not-allowed; }
+  button.primary { background: #1f6feb; border-color: #1f6feb; color: #fff; }
+  button.primary:hover:not(:disabled) { background: #2b7ef5; border-color: #2b7ef5; }
+  button.danger { background: #8b2c28; border-color: #a83a35; color: #fff; }
+  button.danger:hover:not(:disabled) { background: #a33631; }
+  button:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
+  button.danger:focus-visible { outline-color: var(--red); }
+
+  main {
+    padding: 18px 20px 40px;
+    display: grid;
+    gap: 16px;
+    grid-template-columns: repeat(auto-fit, minmax(min(330px, 100%), 1fr));
+    max-width: 1500px;
+    margin: 0 auto;
+  }
+  section {
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    padding: 14px 16px 16px;
+    min-width: 0;
+  }
+  section.wide { grid-column: 1 / -1; }
+  /* Position and Target ladder travel together: the ladder sits to the RIGHT of
+     the position on any width wide enough for two cards, and stacks only when
+     there is genuinely no room.  The wrapper spans two columns of the page grid
+     so it lands beside P&L instead of taking a whole row. */
+  .pair {
+    grid-column: span 2;
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(260px, 100%), 1fr));
+    gap: 16px;
+    min-width: 0;
+  }
+  .pair > section { min-width: 0; height: 100%; }
+  /* One column available (narrow window): a two-column span would create an
+     implicit column and overflow, so the pair takes the single column. */
+  @media (max-width: 760px) {
+    .pair { grid-column: 1 / -1; }
+  }
+
+  /* Contract picker — the trading pair is chosen by LOOKING at the contracts
+     (name, leverage, last price, 24h change) instead of reading a bare list of
+     ticker symbols in a dropdown. */
+  /* A grid of cards, NOT a scrollable list: a second scroll area inside a
+     scrolling dialog traps the wheel and hides rows behind a scrollbar nobody
+     notices.  Nine contracts fit in two columns without any scrolling. */
+  .picker {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+    gap: 8px;
+  }
+  .picker .pick {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    grid-template-areas: "sym lev" "price chg";
+    align-items: center;
+    gap: 2px 10px;
+    width: 100%;
+    text-align: left;
+    padding: 9px 11px;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    background: #0d1219;
+    color: var(--text);
+    font-weight: 500;
+    cursor: pointer;
+  }
+  .picker .pick:hover:not(:disabled) { background: #161c26; border-color: #3a4453; }
+  .picker .pick.sel {
+    background: #16304f;
+    border-color: var(--blue);
+    box-shadow: inset 0 0 0 1px var(--blue);
+  }
+  .picker .pick:focus-visible { outline: 2px solid var(--blue); outline-offset: 1px; }
+  .picker .pick[hidden] { display: none; }
+  .picker .p-sym { grid-area: sym; min-width: 0; }
+  .picker .p-lev { grid-area: lev; justify-self: end; }
+  .picker .p-price { grid-area: price; }
+  .picker .p-chg { grid-area: chg; justify-self: end; }
+  .picker .p-sym { min-width: 0; }
+  .picker .p-code { display: block; font-weight: 700; font-size: 13px; }
+  .picker .p-name {
+    display: block;
+    font-size: 11px;
+    color: var(--muted);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .picker .p-lev {
+    font-size: 11px;
+    color: var(--muted);
+    border: 1px solid var(--line);
+    border-radius: 999px;
+    padding: 2px 8px;
+    white-space: nowrap;
+  }
+  .picker .p-price { font-size: 12.5px; text-align: right; white-space: nowrap; }
+  .picker .p-chg { font-size: 12px; text-align: right; min-width: 62px; white-space: nowrap; }
+  .picker .p-chg.up { color: var(--green); }
+  .picker .p-chg.down { color: var(--red); }
+  .picker .p-empty {
+    padding: 14px 12px;
+    color: var(--muted);
+    font-size: 12.5px;
+  }
+  h2 {
+    font-size: 11px;
+    text-transform: uppercase;
+    letter-spacing: .9px;
+    color: var(--muted);
+    margin: 0 0 12px;
+    font-weight: 700;
+  }
+  section h3 {
+    font-size: 12px;
+    text-transform: uppercase;
+    letter-spacing: .8px;
+    color: var(--text);
+    margin: 20px 0 10px;
+    font-weight: 700;
+    border-top: 1px solid var(--line);
+    padding-top: 14px;
+  }
+  section h3:first-of-type { border-top: none; padding-top: 0; margin-top: 0; }
+  .grid { display: grid; grid-template-columns: 1fr auto; gap: 7px 14px; }
+  .grid .k { color: var(--muted); font-size: 13px; }
+  .grid .v { font-variant-numeric: tabular-nums; font-weight: 600; text-align: right; }
+  .big {
+    font-size: 26px;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    letter-spacing: -.5px;
+    line-height: 1.2;
+  }
+  .pos { color: var(--green); }
+  .neg { color: var(--red); }
+  .flat { color: var(--muted); }
+  .mono {
+    font-family: ui-monospace, SFMono-Regular, "Cascadia Code", Consolas, monospace;
+    font-size: 12.5px;
+  }
+  .note {
+    color: var(--muted);
+    font-size: 12px;
+    margin: 10px 0 0;
+    line-height: 1.45;
+  }
+  .banner {
+    padding: 9px 12px;
+    border-radius: 6px;
+    font-size: 13px;
+    margin-bottom: 12px;
+    border: 1px solid;
+  }
+  .banner.warn { background: #3a2d0d; border-color: #57430f; color: #e3b341; }
+  .banner.err { background: #3d1717; border-color: #5c2020; color: #ff9a94; }
+  .banner.ok { background: #12261a; border-color: #1d4029; color: #56d364; }
+  .banner:empty { display: none; }
+  #noticeBanner { margin: 12px 20px 0; padding: 10px 14px; }
+  dialog#confirmDialog { background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: 10px; padding: 18px 20px; max-width: 400px; box-shadow: 0 16px 40px rgba(0,0,0,.6); }
+  dialog#confirmDialog::backdrop { background: rgba(0,0,0,.65); }
+  dialog#confirmDialog h3 { margin: 0 0 8px; font-size: 15px; }
+  dialog#confirmDialog p { margin: 0 0 16px; color: var(--muted); font-size: 13px; }
+  .dialog-actions { display: flex; justify-content: flex-end; gap: 10px; }
+
+  #log {
+    background: #0a0d12;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    padding: 10px 12px;
+    height: 300px;
+    overflow-y: auto;
+    font-family: ui-monospace, SFMono-Regular, "Cascadia Code", Consolas, monospace;
+    font-size: 12px;
+    line-height: 1.55;
+  }
+  .row { display: flex; gap: 9px; white-space: pre-wrap; word-break: break-word; }
+  .row .t { color: #4d5867; flex: none; }
+  .row .l { flex: none; width: 62px; font-weight: 700; }
+  .row .m { color: #b9c3ce; min-width: 0; }
+  .lv-INFO .l { color: var(--blue); }
+  .lv-WARNING .l { color: var(--amber); }
+  .lv-ERROR .l, .lv-CRITICAL .l { color: var(--red); }
+  .lv-DEBUG .l { color: #56606d; }
+  .lv-DEBUG .m { color: #6b7684; }
+
+  .bar {
+    height: 4px;
+    border-radius: 2px;
+    background: var(--line);
+    overflow: hidden;
+    margin-top: 10px;
+  }
+  .bar > i { display: block; height: 100%; background: var(--blue); transition: width .3s; }
+  .ladder { position: relative; height: 22px; margin-top: 12px; }
+  .ladder .track {
+    position: absolute; inset: 9px 0 auto; height: 4px;
+    background: var(--line); border-radius: 2px;
+  }
+  .ladder .fill {
+    position: absolute; left: 0; top: 9px; height: 4px;
+    background: var(--green); border-radius: 2px; transition: width .3s;
+  }
+  .ladder .mark {
+    position: absolute; top: 0; width: 2px; height: 22px;
+    background: var(--purple); transform: translateX(-1px);
+  }
+  .flag {
+    display: inline-block;
+    font-size: 11px;
+    padding: 2px 7px;
+    border-radius: 4px;
+    background: var(--panel-2);
+    border: 1px solid var(--line);
+    color: var(--muted);
+    margin: 3px 4px 0 0;
+  }
+  .flag.on { background: #3a2d0d; border-color: #57430f; color: var(--amber); }
+  .flag.bad { background: #3d1717; border-color: #5c2020; color: #ff9a94; }
+
+  #ordersTable th {
+    text-align: left;
+    font-size: 11px;
+    text-transform: uppercase;
+    letter-spacing: .6px;
+    color: var(--muted);
+    font-weight: 700;
+    padding: 6px 10px 6px 0;
+    border-bottom: 1px solid var(--line);
+  }
+  #ordersTable td {
+    padding: 6px 10px 6px 0;
+    border-bottom: 1px solid #1e2530;
+    font-variant-numeric: tabular-nums;
+  }
+  #ordersTable tr:last-child td { border-bottom: none; }
+
+  .pfield { display: block; margin-bottom: 14px; }
+  .plabel {
+    display: block;
+    font-size: 12.5px;
+    font-weight: 600;
+    color: var(--text);
+    margin-bottom: 5px;
+  }
+  .plabel em {
+    color: var(--muted);
+    font-style: normal;
+    font-weight: 500;
+    font-size: 11.5px;
+  }
+  .pfield input {
+    width: 100%;
+    font: inherit;
+    font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+    font-size: 14px;
+    font-variant-numeric: tabular-nums;
+    padding: 8px 10px;
+    border-radius: 6px;
+    border: 1px solid var(--line);
+    background: #0a0d12;
+    color: var(--text);
+  }
+  .pfield input:focus {
+    outline: none;
+    border-color: var(--blue);
+    box-shadow: 0 0 0 2px rgba(88, 166, 255, .18);
+  }
+  /* a <select> must look like the inputs beside it, or the dialog reads as
+     half-built: same box, same height, same focus ring */
+  .pfield select {
+    width: 100%;
+    font: inherit;
+    font-size: 13.5px;
+    padding: 8px 10px;
+    border-radius: 6px;
+    border: 1px solid var(--line);
+    background: #0a0d12;
+    color: var(--text);
+    appearance: none;
+    background-image: linear-gradient(45deg, transparent 50%, var(--muted) 50%),
+                      linear-gradient(135deg, var(--muted) 50%, transparent 50%);
+    background-position: calc(100% - 17px) calc(50% + 1px), calc(100% - 12px) calc(50% + 1px);
+    background-size: 5px 5px, 5px 5px;
+    background-repeat: no-repeat;
+    padding-right: 32px;
+  }
+  .pfield select:focus {
+    outline: none;
+    border-color: var(--blue);
+    box-shadow: 0 0 0 2px rgba(88, 166, 255, .18);
+  }
+  .pfield select:disabled { opacity: .5; }
+  .pfield input:disabled { opacity: .5; }
+  .phelp {
+    display: block;
+    color: #6b7684;
+    font-size: 11.5px;
+    line-height: 1.4;
+    margin-top: 4px;
+  }
+
+  .chart-legend {
+    display: flex;
+    gap: 18px;
+    flex-wrap: wrap;
+    align-items: center;
+    margin-bottom: 10px;
+    font-size: 12px;
+    color: var(--muted);
+  }
+  .chart-legend .dot {
+    display: inline-block;
+    width: 8px;
+    height: 8px;
+    border-radius: 2px;
+    margin-right: 6px;
+  }
+  .chart-legend b { color: var(--text); font-weight: 600; }
+  .chart-wrap {
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    background: #0a0d12;
+    min-width: 0;
+    overflow: hidden;
+  }
+  #priceChart { display: block; width: 100%; height: 280px; }
+
+  /* live-mode theme */
+  body.live { --blue: var(--red); }
+  body.live #topBar { border-bottom: 2px solid var(--red); background: #1e1214; }
+  body.live button.primary { background: #8b2c28; border-color: #a83a35; }
+  body.live button.primary:hover:not(:disabled) { background: #a33631; }
+  body.live .modeToggle button.active { background: #4a1d1d; color: var(--red); }
+  /* Settings dialog — a fixed header and a fixed action bar around ONE
+     scrolling body.  Nothing that must be pressed can scroll out of reach,
+     and the contract list is not a second scroll area inside the first. */
+  /* A <dialog> is display:none until it is opened — setting `display:flex` on
+     the base rule would paint a CLOSED dialog inline in the page.  The flex
+     layout therefore hangs off [open] only. */
+  #settingsDialog {
+    background: var(--panel); color: var(--text);
+    border: 1px solid var(--line); border-radius: 12px;
+    padding: 0; overflow: hidden;
+    width: min(720px, 94vw); max-height: 88vh;
+    box-shadow: 0 24px 60px rgba(0,0,0,.65);
+    flex-direction: column;
+  }
+  #settingsDialog[open] { display: flex; }
+  #settingsDialog::backdrop { background: rgba(0,0,0,.7); }
+  .settings-head {
+    display: flex; align-items: center; gap: 12px;
+    padding: 14px 18px; border-bottom: 1px solid var(--line);
+    background: var(--panel-2); flex: 0 0 auto;
+  }
+  .settings-head h2 {
+    margin: 0; font-size: 14px; letter-spacing: .3px;
+    text-transform: none; color: var(--text); font-weight: 700;
+  }
+  .settings-head .spacer { flex: 1; }
+  .settings-head .sub { font-size: 11.5px; color: var(--muted); }
+  .ghost {
+    background: transparent; border-color: transparent; color: var(--muted);
+    font-size: 16px; line-height: 1; padding: 4px 9px;
+  }
+  .ghost:hover:not(:disabled) { background: #242c3a; color: var(--text); }
+  .settings-body {
+    flex: 1 1 auto; overflow-y: auto; overscroll-behavior: contain;
+    padding: 16px 18px 4px;
+  }
+  .sgroup {
+    border: 1px solid var(--line); border-radius: 10px;
+    background: var(--bg); padding: 14px 16px 16px; margin-bottom: 14px;
+  }
+  .sgroup > h3 {
+    margin: 0 0 12px; padding: 0; border: none;
+    font-size: 11px; letter-spacing: .8px; text-transform: uppercase;
+    color: var(--muted); font-weight: 700;
+  }
+  .sgroup .note { margin: 12px 0 0; font-size: 11.5px; }
+  /* numeric fields sit two to a row so the dialog is short enough to scan */
+  .fgrid {
+    display: grid; grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px 16px;
+  }
+  .fgrid .pfield { margin-bottom: 0; }
+  .fgrid .pfield.wide { grid-column: 1 / -1; }
+  @media (max-width: 560px) {
+    .fgrid { grid-template-columns: minmax(0, 1fr); }
+  }
+  .settings-foot {
+    flex: 0 0 auto; display: flex; align-items: center; gap: 10px;
+    padding: 12px 18px; border-top: 1px solid var(--line);
+    background: var(--panel-2);
+  }
+  .settings-foot .sstatus {
+    font-size: 12px; color: var(--muted); min-width: 0;
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  }
+  .settings-foot .sstatus.ok { color: var(--green); }
+  .settings-foot .sstatus.err { color: var(--red); }
+  .settings-foot .sstatus.warn { color: var(--amber); }
+  .warn-badge { display: inline-block; background: #3a2d0d; border: 1px solid #57430f; color: #e3b341; font-size: 11.5px; padding: 2px 8px; border-radius: 999px; }
+  #tickStatus.stale { color: var(--amber); }
+  #tickStatus { color: var(--muted); }
+
+  footer {
+    text-align: center;
+    color: #4d5867;
+    font-size: 11.5px;
+    padding: 0 20px 28px;
+  }
+</style>
+</head>
+<body>
+
+<header id="topBar">
+  <h1>Index Cross</h1>
+  <span id="modeChip" class="chip stopped">—</span>
+  <span id="runChip" class="chip stopped">stopped</span>
+  <span id="symbolChip" class="chip" style="color:var(--muted)">SOLINR</span>
+  <span id="connChip" class="chip stopped">connecting</span>
+  <span class="chip" id="walChip" title="Wallet">
+    <span class="k">Bal</span> <span class="v mono" id="walBalance">—</span>
+    <span aria-hidden="true"> · </span> <span class="k">W/draw</span> <span class="v mono" id="walWithdraw">—</span>
+    <span aria-hidden="true"> · </span> <span class="k">Locked</span> <span class="v mono" id="walLocked">—</span>
+    <span aria-hidden="true"> · </span> <span class="k">uPnL</span> <span class="v mono" id="walPnl">—</span>
+  </span>
+  <span class="chip err" id="walNote" style="display:none" role="alert"></span>
+  <div class="ribbon" id="ribbon"
+       title="Quick order sizing — applied at once, no need to open Settings">
+    <div class="rfields" id="ribbonInputs"></div>
+    <button type="button" id="btnRibbonApply" class="primary">Apply</button>
+    <div class="rtimer" id="ribbonTimer" hidden>
+      <span class="rt-block">
+        <span class="rt-label" id="rtStartLabel">Start</span>
+        <span class="rt-value" id="rtStartValue">—</span>
+      </span>
+      <span class="rt-block">
+        <span class="rt-label" id="rtStopLabel">Stop</span>
+        <span class="rt-value" id="rtStopValue">—</span>
+      </span>
+      <span class="rt-state" id="rtState">—</span>
+    </div>
+  </div>
+  <span class="spacer"></span>
+  <div class="modeToggle" id="modeToggle" role="group" aria-label="Trading mode">
+    <button type="button" id="btnModePaper" class="active">Paper</button>
+    <button type="button" id="btnModeLive">Live</button>
+  </div>
+  <div class="btn-group">
+    <button type="button" id="btnStart" class="primary">Start (paper)</button>
+    <button type="button" id="btnStop" disabled>Stop</button>
+  </div>
+  <div class="btn-group">
+    <button type="button" id="btnOpenSettings">Settings</button>
+    <button type="button" id="btnOpenConfig">Config</button>
+  </div>
+  <div class="danger-zone">
+    <button type="button" id="btnClose" class="danger" disabled>Square off</button>
+  </div>
+</header>
+<div id="noticeBanner" class="banner" hidden role="alert"></div>
+<dialog id="confirmDialog">
+  <h3 id="confirmTitle"></h3>
+  <p id="confirmBody"></p>
+  <input type="text" id="confirmCode" autocomplete="off" style="display:none">
+  <div class="dialog-actions">
+    <button type="button" id="confirmCancel">Cancel</button>
+    <button type="button" id="confirmOk" class="danger">Confirm</button>
+  </div>
+</dialog>
+
+<div id="warnBanner" class="banner err"
+     style="margin:16px 20px 0;max-width:1500px;display:none"></div>
+
+<dialog id="apiConfigDialog" aria-labelledby="apiConfigTitle">
+  <div class="settings-head">
+    <h2 id="apiConfigTitle">Config</h2>
+    <span class="sub">Shark Exchange API credentials</span>
+    <span class="spacer"></span>
+    <button type="button" class="ghost" id="btnCloseApiConfigTop"
+            aria-label="Close config" title="Close (Esc)">&times;</button>
+  </div>
+  <div class="settings-body">
+    <div class="sgroup">
+      <h3>API key &amp; secret</h3>
+      <div id="apiCfgFields" class="fgrid"></div>
+      <p class="note" id="apiCfgNote">
+        These connect the bot to the exchange and are saved on this machine.
+        They bind when the bot starts. Leave a field blank to keep its current
+        value.
+      </p>
+      <div style="margin-top:8px;display:flex;gap:8px">
+        <button type="button" class="primary" id="btnSaveApiCfg">Save credentials</button>
+        <button type="button" class="danger" id="btnDeleteApiCfg"
+                style="display:none" title="Remove the saved credentials">Delete credentials</button>
+      </div>
+    </div>
+  </div>
+  <div class="settings-foot">
+    <span class="sstatus" id="apiCfgStatus" role="status" aria-live="polite"></span>
+    <span class="spacer"></span>
+    <button type="button" id="btnCloseApiConfig">Close</button>
+  </div>
+</dialog>
+
+<main>
+  <section style="order:1">
+    <h2>Price &amp; Base Line</h2>
+    <div class="big mono" id="price">—</div>
+    <div class="grid" style="margin-top:12px">
+      <span class="k">Upper breakout</span><span class="v mono" id="above">—</span>
+      <span class="k">Base Line</span><span class="v mono" id="baseline">—</span>
+      <span class="k">Lower breakout</span><span class="v mono" id="below">—</span>
+      <span class="k">Side</span><span class="v" id="side">flat</span>
+      <span class="k">Ticks</span><span class="v mono" id="ticks">0</span>
+      <span class="k">Last tick</span><span class="v mono" id="tickStatus">—</span>
+    </div>
+    <p class="note" id="lineNote">Waiting for the first price tick…</p>
+  </section>
+
+  <section class="wide" style="order:5">
+    <h2>Live chart</h2>
+    <div class="chart-legend" id="chartLegend"></div>
+    <div class="chart-wrap">
+      <canvas id="priceChart"></canvas>
+    </div>
+  </section>
+
+  <section style="order:2">
+    <h2>P&amp;L</h2>
+    <div class="big" id="totalPnl">—</div>
+    <div class="grid" style="margin-top:12px">
+      <span class="k">Realised</span><span class="v mono" id="realised">0.00</span>
+      <span class="k">Unrealised</span><span class="v mono" id="unrealised">—</span>
+      <span class="k">Trades closed</span><span class="v mono" id="trades">0</span>
+      <span class="k">Bot fills (API)</span><span class="v mono" id="ordersPlaced" title="orders the bot placed, as the exchange recorded them">0</span>
+      <span class="k">Cycles</span><span class="v mono" id="cycles">0</span>
+      <span class="k">Uptime</span><span class="v mono" id="uptime">—</span>
+    </div>
+    <div class="btn-group" style="margin-top:12px">
+      <button type="button" id="btnResetPnl"
+              title="Paper mode only — zeroes the realised P&L, trade count and ladder rung">
+        Reset P&L
+      </button>
+    </div>
+  </section>
+
+
+
+  <div class="pair" style="order:3">
+    <section>
+      <h2>Position</h2>
+      <div id="posBanner" class="banner"></div>
+      <div class="grid">
+        <span class="k">Side</span><span class="v" id="posSide">flat</span>
+        <span class="k">Quantity</span><span class="v mono" id="posQty">—</span>
+        <span class="k">Entry</span><span class="v mono" id="posEntry">—</span>
+        <span class="k">Mark</span><span class="v mono" id="posMark">—</span>
+        <span class="k">Notional</span><span class="v mono" id="posNotional">—</span>
+        <span class="k">Margin</span><span class="v mono" id="posMargin">—</span>
+      </div>
+    </section>
+
+    <section>
+      <h2>Target ladder</h2>
+      <div class="grid">
+        <span class="k">Next rung</span><span class="v mono" id="ladderRung">—</span>
+        <span class="k">Step</span><span class="v mono" id="ladderStep">—</span>
+        <span class="k">State</span><span class="v" id="ladderState">off</span>
+      </div>
+      <div class="ladder">
+        <div class="track"></div>
+        <div class="fill" id="ladderFill" style="width:0%"></div>
+        <div class="mark" id="ladderMark" style="left:0%"></div>
+      </div>
+      <p class="note" id="ladderNote">Booked profit counts toward the next rung.</p>
+    </section>
+  </div>
+
+  <div class="pair" style="order:7">
+    <section>
+      <h2>Auto rounds</h2>
+      <div class="grid">
+        <span class="k">State</span><span class="v" id="roundState">off</span>
+        <span class="k">Round</span><span class="v mono" id="roundIndex">—</span>
+        <span class="k">Time left</span><span class="v mono" id="roundTimeLeft">—</span>
+        <span class="k">This round</span><span class="v mono" id="roundPnl">—</span>
+        <span class="k">Limits</span><span class="v mono" id="roundTarget">—</span>
+      </div>
+      <p class="note" id="roundNote">
+        One round trades for the time or profit you set, then squares off, rests
+        and starts again.
+      </p>
+    </section>
+
+    <section>
+      <h2>Guards &amp; settings</h2>
+      <div id="flags"></div>
+      <div class="grid" style="margin-top:12px">
+        <span class="k">Leverage</span><span class="v mono" id="cfgLeverage">—</span>
+        <span class="k">Margin mode</span><span class="v mono" id="cfgMarginMode">—</span>
+        <span class="k">Margin / trade</span><span class="v mono" id="cfgMargin">—</span>
+        <span class="k">Price step</span><span class="v mono" id="cfgTick">—</span>
+        <span class="k">Poll interval</span><span class="v mono" id="cfgPoll">—</span>
+      </div>
+    </section>
+  </div>
+
+
+
+  <section class="wide" style="order:8">
+    <h2>Recent orders — as the exchange recorded them</h2>
+    <p class="note" id="ordersNote" style="margin:0 0 10px">loading…</p>
+    <div style="overflow-x:auto">
+      <table id="ordersTable" style="width:100%;border-collapse:collapse;font-size:12.5px">
+        <thead>
+          <tr>
+            <th>Time (UTC)</th><th>Side</th><th>Type</th><th>Status</th>
+            <th>Qty</th><th>Avg price</th><th>Lev</th><th>Placed by</th>
+          </tr>
+        </thead>
+        <tbody id="ordersBody"></tbody>
+      </table>
+    </div>
+    <p class="note">
+      A market order fills instantly, so it never appears under the exchange's
+      “open orders”. This is the fill history, straight from the API.
+    </p>
+  </section>
+
+  <section class="wide" style="order:9">
+    <h2>Activity log</h2>
+    <div id="log"><div class="row"><span class="m" style="color:#4d5867">waiting…</span></div></div>
+  </section>
+</main>
+
+<dialog id="settingsDialog" aria-labelledby="settingsTitle">
+  <div class="settings-head">
+    <h2 id="settingsTitle">Settings</h2>
+    <span class="sub">Applies without a restart</span>
+    <span class="spacer"></span>
+    <button type="button" class="ghost" id="btnCloseSettingsTop"
+            aria-label="Close settings" title="Close (Esc)">&times;</button>
+  </div>
+
+  <div class="settings-body">
+    <div class="sgroup">
+      <h3>Strategy inputs</h3>
+      <div id="paramFields" class="fgrid"></div>
+      <p class="note" id="paramNote">
+        Breakout distance decides where entries trigger; trailing decides how far
+        the Base Line follows price in a trade.
+      </p>
+    </div>
+
+    <div class="sgroup">
+      <h3>Trading pair</h3>
+      <div id="symbolFields"></div>
+      <p class="note" id="symbolNote">
+        The pair binds when the bot starts — stop the bot, pick a pair, then
+        start again.
+      </p>
+    </div>
+
+    <div class="sgroup">
+      <h3>Order settings</h3>
+      <div id="orderFields" class="fgrid"></div>
+      <p class="note" id="orderNote">
+        Leverage and margin mode apply best when no position is open; sizing uses
+        them from the next order.
+      </p>
+    </div>
+
+    <div class="sgroup">
+      <h3>API credentials</h3>
+      <div id="apiFields" class="fgrid"></div>
+      <p class="note" id="apiNote">
+        These connect the bot to the exchange and bind when the bot starts.
+        Saved credentials survive a restart. Leave a field blank to keep its
+        current value.
+      </p>
+      <div style="margin-top:8px">
+        <button type="button" class="primary" id="btnApplyApi">Save API credentials</button>
+      </div>
+    </div>
+
+    <div class="sgroup">
+      <h3>Target ladder</h3>
+      <div id="ladderFields" class="fgrid"></div>
+      <p class="note" id="ladderNote">
+        Books profit at each rung (realised + unrealised) and restarts one step
+        higher: next rung = money in hand + step. Max gap is a ceiling measured
+        from the money in hand, so a losing cycle never leaves the next target
+        far above the account.
+      </p>
+    </div>
+
+    <div class="sgroup">
+      <h3>Auto rounds — periodic start / stop</h3>
+      <div id="roundFields" class="fgrid"></div>
+      <p class="note" id="roundHelp">
+        One round = one trading stretch. It ends when the time limit, the profit
+        target, or (mode “whichever comes first”) either one is reached.
+        Every position is then squared off, the bot rests for the pause, and the
+        next round starts with a fresh Base Line.
+      </p>
+      <div style="margin-top:8px">
+        <button type="button" class="primary" id="btnApplyRounds">Apply auto rounds</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="settings-foot">
+    <span class="sstatus" id="settingsStatus" role="status" aria-live="polite"></span>
+    <span class="spacer"></span>
+    <button type="button" id="btnImport">Import…</button>
+    <button type="button" id="btnExport">Export</button>
+    <button type="button" id="btnApplySettings" class="primary">Apply</button>
+    <input type="file" id="importFile" accept="application/json,.json" style="display:none">
+  </div>
+</dialog>
+
+<footer>
+  Local dashboard — bound to 127.0.0.1. Paper mode places no orders.
+  Version <span id="versionLabel">—</span>
+</footer>
+
+<script>
+"use strict";
+
+const $ = (id) => document.getElementById(id);
+let busy = false;
+let selectedMode = "paper";
+let modeSyncedFromServer = false;
+let currentState = null;
+let lastTickAt = 0;
+
+/* ---------------------------------------------------------------- helpers */
+function fmtPrice(value) {
+  if (value === null || value === undefined) return "—";
+  return Number(value).toLocaleString("en-IN", { maximumFractionDigits: 4 });
+}
+function fmtMoney(value, withSign) {
+  if (value === null || value === undefined) return "—";
+  const n = Number(value);
+  const text = Math.abs(n).toLocaleString("en-IN", {
+    minimumFractionDigits: 2, maximumFractionDigits: 2,
+  });
+  if (!withSign) return (n < 0 ? "-" : "") + text;
+  return (n > 0 ? "+" : n < 0 ? "-" : "") + text;
+}
+function cls(value) {
+  if (value === null || value === undefined) return "flat";
+  const n = Number(value);
+  return n > 0 ? "pos" : n < 0 ? "neg" : "flat";
+}
+function fmtCountdown(seconds) {
+  if (seconds === null || seconds === undefined) return "—";
+  let s = Math.max(0, Math.floor(Number(seconds)));
+  const h = Math.floor(s / 3600);
+  s -= h * 3600;
+  const m = Math.floor(s / 60);
+  s -= m * 60;
+  const mm = String(m).padStart(h ? 2 : 1, "0");
+  const ss = String(s).padStart(2, "0");
+  return h ? `${h}:${mm}:${ss}` : `${mm}:${ss}`;
+}
+
+function fmtUptime(seconds) {
+  if (seconds === null || seconds === undefined) return "—";
+  const s = Math.floor(Number(seconds));
+  const h = Math.floor(s / 3600);
+  const m = Math.floor((s % 3600) / 60);
+  const sec = s % 60;
+  if (h) return `${h}h ${m}m`;
+  if (m) return `${m}m ${sec}s`;
+  return `${sec}s`;
+}
+function escapeHtml(text) {
+  return String(text).replace(/[<>&"]/g, (c) => (
+    { "<": "&lt;", ">": "&gt;", "&": "&amp;", '"': "&quot;" }[c]
+  ));
+}
+function setText(id, text, extraClass) {
+  const el = $(id);
+  if (!el) return;
+  el.textContent = text;
+  if (extraClass !== undefined) {
+    el.classList.remove("pos", "neg", "flat");
+    if (extraClass) el.classList.add(extraClass);
+  }
+}
+function friendlyError(err) {
+  const s = String(err || "");
+  const m = s.match(/HTTP\s+(\d{3})/);
+  if (m) return "API error " + m[1];
+  return s.replace(/^SharkError:\s*/i, "").slice(0, 140);
+}
+function warnBadge(text) {
+  return '<span class="warn-badge">' + escapeHtml(text) + "</span>";
+}
+function updateTickStatus() {
+  const el = $("tickStatus");
+  if (!el) return;
+  if (!lastTickAt) { el.textContent = "waiting…"; el.className = ""; return; }
+  const sec = Math.floor((Date.now() - lastTickAt) / 1000);
+  el.textContent = sec + "s";
+  el.className = sec > 10 ? "stale" : "";
+}
+
+/* ------------------------------------------------------------- recent orders */
+function renderOrders(data) {
+  const rows = data.recent_orders || [];
+  const body = $("ordersBody");
+  const note = $("ordersNote");
+
+  if (data.orders_error) {
+    note.innerHTML = warnBadge("order history: " + friendlyError(data.orders_error));
+  } else if (!rows.length) {
+    note.textContent = "No orders recorded on the exchange yet.";
+  } else {
+    const botCount = rows.filter((r) => r.by_bot && r.status === "FILLED").length;
+    note.textContent =
+      `${rows.length} most recent order(s) — ${botCount} placed by this bot ` +
+      `(the rest were manual web trades).`;
+  }
+
+  if (!rows.length) {
+    body.innerHTML = "";
+    return;
+  }
+  body.innerHTML = rows.map((r) => {
+    const sideClass = r.side === "BUY" ? "pos" : r.side === "SELL" ? "neg" : "flat";
+    const statusClass = r.status === "FILLED" ? "pos" : "flat";
+    return `<tr>` +
+      `<td class="mono">${escapeHtml(r.time || "—")}</td>` +
+      `<td class="${sideClass}" style="font-weight:700">${escapeHtml(r.side || "—")}</td>` +
+      `<td class="mono">${escapeHtml(r.type || "—")}</td>` +
+      `<td class="${statusClass}" style="font-weight:600">${escapeHtml(r.status || "—")}</td>` +
+      `<td class="mono">${escapeHtml(r.quantity || "—")}</td>` +
+      `<td class="mono">${escapeHtml(r.avg_price || "—")}</td>` +
+      `<td class="mono">${escapeHtml(r.leverage || "—")}</td>` +
+      `<td class="${r.by_bot ? "pos" : "flat"}">${r.by_bot ? "bot" : "manual"}</td>` +
+      `</tr>`;
+  }).join("");
+}
+
+/* ------------------------------------------------------------------- state */
+function render(data) {
+  currentState = data;
+  const bot = data.bot;
+  const service = data.service || {};
+  const running = !!data.running;
+
+  document.body.dataset.running = running ? "1" : "0";
+
+  /* header chips */
+  const modeChip = $("modeChip");
+  const live = bot ? bot.mode === "LIVE" : !!service.started_live;
+  modeChip.textContent = live ? "LIVE" : "PAPER";
+  modeChip.className = "chip " + (live ? "live" : "paper");
+
+  const runChip = $("runChip");
+  runChip.textContent = running ? "running" : "stopped";
+  runChip.className = "chip " + (running ? "run" : "stopped");
+
+  const cfg = bot || data.config || {};
+  setText("symbolChip", cfg.symbol || "—");
+  setText("versionLabel", data.version || "—");
+
+  document.body.classList.toggle("live", live);
+  document.title = live ? "⚠ LIVE — Index Cross" : "Index Cross";
+
+  /* buttons */
+  $("btnStart").disabled = running || busy;
+  $("btnStop").disabled = !running || busy;
+  $("btnClose").disabled = busy || !(bot && bot.position);
+  $("btnModePaper").disabled = running || busy;
+  $("btnModeLive").disabled = running || busy;
+  $("btnApplySettings").disabled = busy;
+  $("btnExport").disabled = busy;
+  $("btnImport").disabled = busy;
+  $("btnResetPnl").disabled = live || busy;
+  $("btnOpenSettings").disabled = busy;
+  renderParams(data);
+  renderApiSettings(data);
+  renderOrderSettings(data);
+  renderRibbon(data);
+  renderLadderSettings(data);
+  renderRoundSettings(data);
+  renderRoundsCard(bot ? bot.rounds : null, data.round_settings || {});
+  renderRibbonTimer(data, bot);
+  renderSymbolSettings(data);
+  renderOrders(data);
+
+  /* restore the last-used mode on a fresh page load — only until the user
+     overrides it; afterwards the user's own choice wins */
+  if (!modeSyncedFromServer && typeof service.started_live === "boolean") {
+    setMode(service.started_live ? "live" : "paper");
+    modeSyncedFromServer = true;
+  }
+
+  if (!bot) {
+    setText("price", "not running");
+    const banner = $("posBanner");
+    banner.className = "banner warn";
+    banner.innerHTML = service.last_start_error
+      ? warnBadge("start failed: " + friendlyError(service.last_start_error))
+      : "The bot is stopped. Press Start to begin " + selectedMode + " trading.";
+    renderLog(data.log || []);
+    $("warnBanner").style.display = "none";
+    return;
+  }
+
+  /* a setting that can never trigger must be impossible to miss */
+  const problems = bot.feasibility || [];
+  const warn = $("warnBanner");
+  if (problems.length) {
+    warn.innerHTML = "<strong>No trade can trigger.</strong> " +
+      problems.map(escapeHtml).join(" &middot; ");
+    warn.style.display = "block";
+  } else {
+    warn.style.display = "none";
+  }
+
+  /* price & line */
+  setText("price", fmtPrice(bot.price) + " " + (bot.margin_asset || ""));
+  if (bot.price !== null && bot.price !== undefined) lastTickAt = Date.now();
+  updateTickStatus();
+  const eng = bot.engine || {};
+  setText("above", fmtPrice(eng.above));
+  setText("baseline", fmtPrice(eng.baseline));
+  setText("below", fmtPrice(eng.below));
+  setText("ticks", eng.ticks ?? 0);
+
+  const sideNames = { none: "flat", call: "LONG (call)", put: "SHORT (put)" };
+  const sideEl = $("side");
+  sideEl.textContent = sideNames[eng.side] || eng.side || "flat";
+  sideEl.classList.remove("pos", "neg", "flat");
+  sideEl.classList.add(eng.side === "call" ? "pos" : eng.side === "put" ? "neg" : "flat");
+
+  let lineNote = "";
+  if (eng.baseline === null || eng.baseline === undefined) {
+    lineNote = "Base Line is forming — it needs the first distinct price tick.";
+  } else if (eng.pending_entry) {
+    lineNote = `Armed for a ${eng.pending_entry.toUpperCase()} entry — waiting for the confirmation delay.`;
+  } else if (eng.pending_exit) {
+    lineNote = "Exit armed — waiting for the confirmation delay.";
+  } else if (eng.side === "none") {
+    lineNote = "Watching for a breakout beyond the upper or lower line.";
+  } else {
+    lineNote = "In a position — the Base Line trails and is the exit level.";
+  }
+  if (eng.flat_suppressed) lineNote += " Watermark frozen while a square-off settles.";
+  setText("lineNote", lineNote);
+
+  updateLegend(bot);
+  if (running) pushChartPoint(bot);
+
+  /* P&L */
+  setText("totalPnl", fmtMoney(bot.total_pnl, true), cls(bot.total_pnl));
+  setText("realised", fmtMoney(bot.realised_pnl, true), cls(bot.realised_pnl));
+  setText("unrealised", fmtMoney(bot.unrealised_pnl, true), cls(bot.unrealised_pnl));
+  setText("trades", bot.trades ?? 0);
+  // count only what the BOT placed (deviceType API), from the exchange's own
+  // history — an in-memory counter resets on every restart and reads as zero
+  const botFills = (data.recent_orders || [])
+    .filter((r) => r.by_bot && r.status === "FILLED").length;
+  setText("ordersPlaced", botFills, botFills > 0 ? "pos" : "flat");
+  setText("cycles", bot.cycles ?? 0);
+  setText("uptime", fmtUptime(bot.uptime_s));
+
+  /* wallet */
+  const wallet = data.wallet;
+  const walNote = $("walNote");
+  if (wallet) {
+    setText("walBalance", fmtMoney(Number(wallet.walletBalance || 0), false));
+    setText("walWithdraw", fmtMoney(Number(wallet.withdrawableBalance || 0), false));
+    setText("walLocked", fmtMoney(Number(wallet.lockedBalance || 0), false));
+    const walPnl = Number(wallet.unrealisedPnlIsolated || 0);
+    setText("walPnl", fmtMoney(walPnl, true), cls(walPnl));
+    walNote.style.display = "none";
+  } else {
+    walNote.style.display = "block";
+    walNote.innerHTML = data.wallet_error
+      ? warnBadge("wallet: " + friendlyError(data.wallet_error))
+      : "Wallet loading…";
+  }
+
+  /* position */
+  const pos = bot.position;
+  const banner = $("posBanner");
+  if (pos) {
+    banner.className = "banner ok";
+    banner.textContent = `${pos.side} ${pos.quantity} ${pos.symbol} open at ${fmtPrice(pos.entry_price)}`;
+  } else {
+    banner.className = "banner";
+    banner.textContent = "";
+  }
+  setText("posSide", pos ? pos.side : "flat", pos ? (pos.side === "LONG" ? "pos" : "neg") : "flat");
+  setText("posQty", pos ? String(pos.quantity) : "—");
+  setText("posEntry", pos ? fmtPrice(pos.entry_price) : "—");
+  setText("posMark", pos ? fmtPrice(pos.mark) : "—");
+  setText("posNotional", pos ? fmtMoney(pos.notional, false) : "—");
+  setText("posMargin", pos ? fmtMoney(pos.margin, false) : "—");
+
+  /* ladder */
+  const ladder = bot.ladder || {};
+  setText("ladderRung", ladder.rung === null || ladder.rung === undefined
+    ? "not started" : fmtMoney(ladder.rung, false));
+  setText("ladderStep", ladder.step ? fmtMoney(ladder.step, false) : "—");
+  let ladderState = "off";
+  if (ladder.enabled) {
+    ladderState = ladder.pending_restart ? "seeding a new line" : "armed";
+  }
+  setText("ladderState", ladderState);
+
+  const rung = Number(ladder.rung || 0);
+  const booked = Math.max(0, Number(bot.realised_pnl || 0));
+  const pct = rung > 0 ? Math.min(100, (booked / rung) * 100) : 0;
+  $("ladderFill").style.width = pct + "%";
+  $("ladderMark").style.left = "100%";
+  setText("ladderNote", rung > 0
+    ? `${fmtMoney(booked, false)} of ${fmtMoney(rung, false)} booked toward this rung.`
+    : "Booked profit counts toward the next rung.");
+
+  /* guards */
+  const guards = bot.guards || {};
+  const flags = [];
+  if (guards.outage) flags.push('<span class="flag bad">feed outage</span>');
+  if (guards.price_frozen) flags.push('<span class="flag bad">price frozen</span>');
+  if (guards.adverse_stop) flags.push('<span class="flag on">adverse stop</span>');
+  if (guards.entry_blocked_reason) {
+    flags.push(`<span class="flag on">entries blocked: ${guards.entry_blocked_reason}</span>`);
+  }
+  if (bot.halted) flags.push(`<span class="flag bad">halted: ${bot.halted}</span>`);
+  if (bot.last_error) flags.push(`<span class="flag bad">last error: ${bot.last_error}</span>`);
+  if (bot.last_action) flags.push(`<span class="flag">last: ${bot.last_action}</span>`);
+  if (!flags.length) flags.push('<span class="flag">all clear</span>');
+  $("flags").innerHTML = flags.join("");
+
+  setText("cfgLeverage", (bot.leverage ?? "—") + "x");
+  setText("cfgMarginMode", bot.margin_mode || "—");
+  setText("cfgMargin", fmtMoney(bot.margin_per_trade, false) + " " + (bot.margin_asset || ""));
+  setText("cfgTick", bot.tick_size === null || bot.tick_size === undefined
+    ? "—" : bot.tick_size + " " + (bot.margin_asset || ""));
+  setText("cfgPoll", (bot.poll_interval_s ?? "—") + "s");
+
+  renderLog(data.log || []);
+}
+
+/* --------------------------------------------------------------------- log */
+let lastLogSignature = "";
+function renderLog(entries) {
+  const box = $("log");
+  const signature = entries.length + "|" + (entries.length ? entries[entries.length - 1].time + entries[entries.length - 1].message : "");
+  if (signature === lastLogSignature) return;
+  lastLogSignature = signature;
+
+  const atBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 60;
+  box.innerHTML = entries.map((e) => {
+    const lv = String(e.level || "INFO");
+    const safe = (s) => String(s).replace(/[<>&]/g, (c) => (
+      { "<": "&lt;", ">": "&gt;", "&": "&amp;" }[c]
+    ));
+    return `<div class="row lv-${safe(lv)}">` +
+      `<span class="t">${safe(e.time)}</span>` +
+      `<span class="l">${safe(lv)}</span>` +
+      `<span class="m">${safe(e.message)}</span>` +
+      `</div>`;
+  }).join("") || '<div class="row"><span class="m" style="color:#4d5867">no log lines yet</span></div>';
+  if (atBottom) box.scrollTop = box.scrollHeight;
+}
+
+/* ------------------------------------------------------------ live chart */
+const CHART_HEIGHT = 280;
+const CHART_MAX_POINTS = 600;  // ~15 minutes at the 1.5 s poll rate
+const chartHistory = [];
+let chartCtx = null;
+let chartCanvas = null;
+let chartW = 0;
+let chartH = CHART_HEIGHT;
+function cssVar(name) {
+  const value = getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+  return value || "#58a6ff";
+}
+
+function initChart() {
+  chartCanvas = $("priceChart");
+  if (!chartCanvas || !chartCanvas.parentElement) return;
+  chartCtx = chartCanvas.getContext("2d");
+  if (!chartCtx) return;
+  sizeChart();
+  drawChart();
+  if (typeof ResizeObserver !== "undefined") {
+    new ResizeObserver(() => scheduleChartResize()).observe(chartCanvas.parentElement);
+  } else {
+    window.addEventListener("resize", () => scheduleChartResize());
+  }
+}
+
+function sizeChart() {
+  if (!chartCanvas || !chartCanvas.parentElement || !chartCtx) return;
+  const wrap = chartCanvas.parentElement;
+  chartW = Math.max(50, Math.floor(wrap.getBoundingClientRect().width));
+  chartTargetW = chartW;
+  applyCanvasSize();
+}
+
+/* Push the canvas backing store to match the current chartW / chartH. */
+function applyCanvasSize() {
+  if (!chartCanvas || !chartCtx) return;
+  const dpr = window.devicePixelRatio || 1;
+  chartCanvas.style.width = `${chartW}px`;
+  chartCanvas.style.height = `${chartH}px`;
+  chartCanvas.width = Math.round(chartW * dpr);
+  chartCanvas.height = Math.round(chartH * dpr);
+  chartCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+}
+
+/* Animate the chart to its new width so a shrink/grow flows instead of snapping. */
+let chartTargetW = 0;
+let chartRAF = 0;
+function scheduleChartResize() {
+  if (!chartCanvas || !chartCanvas.parentElement) return;
+  const target = Math.max(50, Math.floor(chartCanvas.parentElement.getBoundingClientRect().width));
+  if (target === chartTargetW) return;
+  chartTargetW = target;
+  if (chartRAF) { cancelAnimationFrame(chartRAF); chartRAF = 0; }
+  if (chartW === chartTargetW) return;
+
+  const reducedMotion = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  if (reducedMotion) {
+    chartW = chartTargetW;
+    applyCanvasSize();
+    drawChart();
+    return;
+  }
+
+  const from = chartW;
+  const dur = 280;
+  const start = performance.now();
+  const step = (now) => {
+    const t = Math.max(0, Math.min(1, (now - start) / dur));
+    const eased = 1 - Math.pow(1 - t, 3); // ease-out cubic
+    chartW = t < 1 ? from + (chartTargetW - from) * eased : chartTargetW;
+    applyCanvasSize();
+    drawChart();
+    if (t < 1) {
+      chartRAF = requestAnimationFrame(step);
+    } else {
+      chartRAF = 0;
+    }
+  };
+  chartRAF = requestAnimationFrame(step);
+}
+
+function buildLegend() {
+  const box = $("chartLegend");
+  if (!box || box.dataset.built) return;
+  box.dataset.built = "1";
+  box.innerHTML = [
+    ["lg_price", "--blue", "Price"],
+    ["lg_above", "--green", "Upper breakout"],
+    ["lg_baseline", "--purple", "Base Line"],
+    ["lg_below", "--red", "Lower breakout"],
+  ].map(([id, color, label]) =>
+    `<span><span class="dot" style="background:var(${color})"></span>${label} ` +
+    `<b class="mono" id="${id}">—</b></span>`
+  ).join("");
+}
+
+function updateLegend(bot) {
+  buildLegend();
+  const eng = (bot && bot.engine) || {};
+  setText("lg_price", bot ? fmtPrice(bot.price) : "—");
+  setText("lg_above", fmtPrice(eng.above));
+  setText("lg_baseline", fmtPrice(eng.baseline));
+  setText("lg_below", fmtPrice(eng.below));
+}
+
+function pushChartPoint(bot) {
+  if (!bot) return;
+  const price = Number(bot.price);
+  if (!Number.isFinite(price) || price <= 0) return;
+  const eng = bot.engine || {};
+  const pick = (v) => {
+    if (v === null || v === undefined || v === "") return null;
+    const n = Number(v);
+    return Number.isFinite(n) ? n : null;
+  };
+  chartHistory.push({
+    t: Date.now(),
+    price,
+    above: pick(eng.above),
+    baseline: pick(eng.baseline),
+    below: pick(eng.below),
+  });
+  if (chartHistory.length > CHART_MAX_POINTS) chartHistory.shift();
+  drawChart();
+}
+
+function fmtClock(ts) {
+  const d = new Date(ts);
+  const p = (x) => String(x).padStart(2, "0");
+  return `${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`;
+}
+
+function drawChart() {
+  const ctx = chartCtx;
+  if (!ctx) return;
+  const W = chartW, H = chartH;
+  ctx.clearRect(0, 0, W, H);
+  ctx.textAlign = "left";
+  ctx.textBaseline = "alphabetic";
+  ctx.setLineDash([]);
+
+  if (!chartHistory.length) {
+    ctx.fillStyle = "#4d5867";
+    ctx.font = "12px ui-sans-serif, system-ui, sans-serif";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText("Waiting for the first price tick…", W / 2, H / 2);
+    return;
+  }
+
+  /* y-range across everything visible */
+  let minY = Infinity, maxY = -Infinity;
+  for (const p of chartHistory) {
+    for (const v of [p.price, p.above, p.baseline, p.below]) {
+      if (v !== null) { if (v < minY) minY = v; if (v > maxY) maxY = v; }
+    }
+  }
+  let pad = (maxY - minY) * 0.08;
+  if (!(pad > 0)) pad = (Math.abs(maxY) || 1) * 0.001;
+  minY -= pad; maxY += pad;
+
+  const n = chartHistory.length;
+  const x = (i) => (n === 1 ? W / 2 : (i / (n - 1)) * W);
+  const y = (v) => H - ((v - minY) / (maxY - minY)) * H;
+
+  /* grid + y labels */
+  const GRID = 4;
+  const span = maxY - minY;
+  const decimals = span < 1 ? 4 : span < 10 ? 3 : 2;
+  ctx.font = "10px ui-monospace, SFMono-Regular, Consolas, monospace";
+  for (let g = 0; g <= GRID; g++) {
+    const gy = (g / GRID) * H;
+    ctx.strokeStyle = "#1c2330";
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(0, gy);
+    ctx.lineTo(W, gy);
+    ctx.stroke();
+    const val = maxY - (g / GRID) * span;
+    ctx.fillStyle = "#56606d";
+    ctx.textAlign = "left";
+    ctx.textBaseline = g === 0 ? "top" : "bottom";
+    ctx.fillText(val.toFixed(decimals), 6, g === 0 ? 3 : gy - 3);
+  }
+
+  /* soft fill under the price */
+  const grad = ctx.createLinearGradient(0, 0, 0, H);
+  grad.addColorStop(0, "rgba(88, 166, 255, 0.16)");
+  grad.addColorStop(1, "rgba(88, 166, 255, 0)");
+  ctx.fillStyle = grad;
+  ctx.beginPath();
+  ctx.moveTo(x(0), H);
+  for (let i = 0; i < n; i++) ctx.lineTo(x(i), y(chartHistory[i].price));
+  ctx.lineTo(x(n - 1), H);
+  ctx.closePath();
+  ctx.fill();
+
+  /* series: upper breakout, base line, lower breakout, then price on top */
+  const series = [
+    [ (p) => p.above, cssVar("--green"), [5, 4] ],
+    [ (p) => p.baseline, cssVar("--purple"), [5, 4] ],
+    [ (p) => p.below, cssVar("--red"), [5, 4] ],
+    [ (p) => p.price, cssVar("--blue"), [] ],
+  ];
+  for (const [getter, color, dash] of series) {
+    ctx.strokeStyle = color;
+    ctx.lineWidth = dash.length ? 1.25 : 1.75;
+    ctx.setLineDash(dash);
+    ctx.beginPath();
+    let pen = false;
+    for (let i = 0; i < n; i++) {
+      const v = getter(chartHistory[i]);
+      if (v === null) { pen = false; continue; }
+      const X = x(i), Y = y(v);
+      if (!pen) { ctx.moveTo(X, Y); pen = true; }
+      else ctx.lineTo(X, Y);
+    }
+    ctx.stroke();
+    ctx.setLineDash([]);
+  }
+
+  if (n === 1) {
+    ctx.fillStyle = cssVar("--blue");
+    ctx.beginPath();
+    ctx.arc(x(0), y(chartHistory[0].price), 2.5, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  /* time labels */
+  if (n >= 2) {
+    ctx.fillStyle = "#4d5867";
+    ctx.font = "10px ui-monospace, SFMono-Regular, Consolas, monospace";
+    ctx.textBaseline = "alphabetic";
+    ctx.textAlign = "left";
+    ctx.fillText(fmtClock(chartHistory[0].t), 6, H - 6);
+    if (chartW >= 360) {
+      ctx.textAlign = "center";
+      ctx.fillText(fmtClock(chartHistory[Math.floor(n / 2)].t), W / 2, H - 6);
+    }
+    ctx.textAlign = "right";
+    ctx.fillText(fmtClock(chartHistory[n - 1].t), W - 6, H - 6);
+  }
+}
+
+/* ------------------------------------------------------------------ actions */
+function setHeaderBusy(isBusy) {
+  document.querySelectorAll("header button").forEach((b) => {
+    b.classList.toggle("is-busy", isBusy);
+    if (isBusy) b.disabled = true;
+  });
+}
+
+/* Every failure must land where the operator is LOOKING.  The page banner sits
+   behind the modal backdrop, so inside the dialog the message goes to the
+   dialog's own footer instead of vanishing behind an overlay. */
+function reportFailure(text) {
+  const dialog = $("settingsDialog");
+  if (dialog && dialog.open && $("settingsStatus")) {
+    showSettingsStatus("err", text);
+    return;
+  }
+  showNotice("err", text);
+}
+
+function showNotice(kind, text) {
+  const el = $("noticeBanner");
+  if (!el) return;
+  el.className = "banner " + kind;
+  el.textContent = text;
+  el.hidden = false;
+}
+
+function askConfirm(title, body, okLabel, isDanger, code) {
+  return new Promise((resolve) => {
+    const dlg = $("confirmDialog");
+    if (!dlg) { resolve(true); return; }
+    $("confirmTitle").textContent = title;
+    $("confirmBody").textContent = body;
+    const codeInput = $("confirmCode");
+    const okBtn = $("confirmOk");
+    okBtn.textContent = okLabel;
+    okBtn.className = isDanger ? "danger" : "primary";
+    const done = (val) => {
+      dlg.close();
+      resolve(val);
+    };
+    if (code) {
+      codeInput.style.display = "block";
+      codeInput.placeholder = "type " + code + " to confirm";
+      codeInput.value = "";
+      okBtn.disabled = true;
+      const check = () => { okBtn.disabled = codeInput.value.trim().toUpperCase() !== code; };
+      codeInput.oninput = check;
+      codeInput.onkeydown = (e) => { if (e.key === "Enter") { check(); if (!okBtn.disabled) done(true); } };
+    } else {
+      codeInput.style.display = "none";
+      codeInput.value = "";
+      okBtn.disabled = false;
+    }
+    $("confirmCancel").onclick = () => done(false);
+    okBtn.onclick = () => done(true);
+    dlg.oncancel = () => done(false);
+    dlg.showModal();
+    if (code) codeInput.focus(); else $("confirmCancel").focus();
+  });
+}
+
+async function act(action, body, onOk) {
+  if (busy) return;
+  busy = true;
+  setHeaderBusy(true);
+  try {
+    const response = await fetch("/api/" + action, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-Sharkbot": "1" },
+      body: JSON.stringify(body || {}),
+    });
+    const payload = await response.json().catch(() => ({ ok: false, message: "bad response" }));
+    if (!payload.ok) {
+      reportFailure("Could not " + action + ": " + (payload.message || "unknown error"));
+    } else if (onOk) {
+      onOk(payload);
+    }
+  } catch (err) {
+    reportFailure("Request failed: " + (err && err.message ? err.message : err));
+  } finally {
+    busy = false;
+    await refresh();
+  }
+}
+
+function setMode(mode) {
+  modeSyncedFromServer = true;
+  selectedMode = mode === "live" ? "live" : "paper";
+  $("btnModePaper").classList.toggle("active", selectedMode === "paper");
+  $("btnModeLive").classList.toggle("active", selectedMode === "live");
+  $("btnModeLive").classList.toggle("live", selectedMode === "live");
+  $("btnStart").textContent = selectedMode === "live" ? "Start (live)" : "Start (paper)";
+  const bar = $("topBar");
+  if (bar) bar.classList.toggle("live-mode", selectedMode === "live");
+}
+$("btnModePaper").addEventListener("click", () => {
+  if (document.body.dataset.running === "1") return;
+  setMode("paper");
+});
+$("btnModeLive").addEventListener("click", () => {
+  if (document.body.dataset.running === "1") return;
+  setMode("live");
+});
+$("btnStart").addEventListener("click", async () => {
+  if (selectedMode === "live") {
+    const ok = await askConfirm(
+      "Start LIVE trading?",
+      "This places real SOLINR futures orders with real funds.",
+      "Start LIVE",
+      true
+    );
+    if (!ok) return;
+  }
+  act("start", { live: selectedMode === "live" });
+});
+$("btnStop").addEventListener("click", async () => {
+  const pos = currentState && currentState.bot && currentState.bot.position;
+  const body = pos
+    ? "A position is open (" + pos.side + " " + pos.quantity + " " + pos.symbol + ").\n\n" +
+      "Stop squares off EVERY open position first, then stops the bot."
+    : "No position is open. Every open position is squared off first, then the bot stops.";
+  const ok = await askConfirm(
+    pos ? "Square off and stop?" : "Stop the bot?",
+    body,
+    pos ? "Square off & stop" : "Stop",
+    !!pos
+  );
+  if (!ok) return;
+  showNotice("warn", "Squaring off every position, then stopping…");
+  act("stop", { square_off: true }, (payload) => {
+    const result = (payload && payload.square_off) ||
+      (currentState && currentState.bot && currentState.bot.stop_square_off);
+    showNotice(
+      "ok",
+      result
+        ? "Stop flow: " + result + ". Bot stopped."
+        : "Bot stopped — square off finished."
+    );
+  });
+});
+$("btnClose").addEventListener("click", () => {
+  act("square-off", {});
+});
+$("btnResetPnl").addEventListener("click", () => {
+  act("reset-pnl", {});
+});
+
+/* ---------------------------------------------------- import / export */
+function exportSettings() {
+  const run = async () => {
+    const response = await fetch("/api/settings/export", { cache: "no-store" });
+    if (!response.ok) throw new Error("HTTP " + response.status);
+    const payload = await response.json();
+    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const stamp = new Date().toISOString().replace(/[:.]/g, "-").slice(0, 19);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `sharkbot-settings-${stamp}.json`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+    showSettingsStatus("ok", "Exported " + a.download);
+  };
+  run().catch((err) =>
+    showSettingsStatus(
+      "err", "Export failed: " + (err && err.message ? err.message : err)
+    )
+  );
+}
+
+function importSettings(file) {
+  if (busy) return;
+  const run = async () => {
+    let payload;
+    try {
+      payload = JSON.parse(await file.text());
+    } catch (err) {
+      throw new Error(
+        "the file is not valid JSON: " + (err && err.message ? err.message : err)
+      );
+    }
+    if (!payload || typeof payload !== "object" || Array.isArray(payload)) {
+      throw new Error("the file does not contain a settings object");
+    }
+    showSettingsStatus("", "Importing…");
+    act("import", payload, () => {
+      dirtyParams.clear();
+      dirtyOrder.clear();
+      dirtyLadder.clear();
+      dirtySymbol.clear();
+      showSettingsStatus("ok", "Imported " + (file.name || "the settings file"));
+    });
+  };
+  run().catch((err) =>
+    showSettingsStatus(
+      "err", "Import failed: " + (err && err.message ? err.message : err)
+    )
+  );
+}
+
+$("btnExport").addEventListener("click", exportSettings);
+$("btnImport").addEventListener("click", () => $("importFile").click());
+$("importFile").addEventListener("change", (e) => {
+  const file = e.target.files && e.target.files[0];
+  if (file) importSettings(file);
+  e.target.value = "";
+});
+
+/* ------------------------------------------------------- settings dialog */
+/* Feedback for anything done INSIDE the dialog is written INTO the dialog's
+   own footer.  showNotice() paints the page banner behind the overlay, so a
+   rejected Apply used to look like nothing happened at all. */
+function showSettingsStatus(kind, text) {
+  const el = $("settingsStatus");
+  if (!el) return;
+  el.className = "sstatus" + (kind ? " " + kind : "");
+  el.textContent = text || "";
+}
+
+function openSettings() {
+  const dialog = $("settingsDialog");
+  if (!dialog) return;
+  showSettingsStatus("", "");
+  if (!dialog.open) dialog.showModal();
+}
+
+$("btnOpenSettings").addEventListener("click", openSettings);
+$("btnCloseSettingsTop").addEventListener("click", () => $("settingsDialog").close());
+$("settingsDialog").addEventListener("close", () => showSettingsStatus("", ""));
+
+/* --------------------------------------------------------- strategy inputs */
+let paramSpecs = [];
+let paramsBuilt = false;
+const dirtyParams = new Set();
+
+function renderParams(data) {
+  paramSpecs = data.tunables || [];
+  const values = data.params || {};
+  const box = $("paramFields");
+
+  if (!paramsBuilt && paramSpecs.length) {
+    box.innerHTML = paramSpecs.map((spec) => {
+      const range = `allowed ${spec.min} to ${spec.max} ${escapeHtml(spec.unit)}`;
+      return `<label class="pfield">` +
+        `<span class="plabel">${escapeHtml(spec.label)} <em>(${escapeHtml(spec.unit)})</em></span>` +
+        `<input type="number" id="p_${escapeHtml(spec.name)}" ` +
+        `step="${spec.step}" min="${spec.min}" max="${spec.max}" ` +
+        `inputmode="decimal" autocomplete="off">` +
+        `<span class="phelp">${escapeHtml(spec.help)} <br>${range}.</span>` +
+        `</label>`;
+    }).join("");
+    box.querySelectorAll("input").forEach((el) => {
+      el.addEventListener("input", () =>
+        dirtyParams.add(el.id.replace(/^p_/, ""))
+      );
+    });
+    paramsBuilt = true;
+  }
+
+  paramSpecs.forEach((spec) => {
+    const input = $("p_" + spec.name);
+    if (!input) return;
+    // never overwrite a value the operator is in the middle of typing
+    if (document.activeElement !== input && !dirtyParams.has(spec.name)) {
+      const value = values[spec.name];
+      input.value = (value === null || value === undefined) ? "" : value;
+    }
+  });
+
+  const offset = Number(values.offset_pct);
+  const trail = Number(values.trail_pct);
+  if (isFinite(offset) && isFinite(trail)) {
+    const distance = offset + trail;
+    setText("paramNote",
+      `In a trade the Base Line sits ${distance.toFixed(4)}% behind the best price ` +
+      `(breakout ${offset}% + trailing ${trail}%). Changes apply from the next tick.`);
+  }
+}
+
+function collectParams() {
+  const body = {};
+  for (const spec of paramSpecs) {
+    const input = $("p_" + spec.name);
+    const raw = input ? input.value.trim() : "";
+    if (raw === "") return { error: spec.label };
+    body[spec.name] = raw;
+  }
+  return { body };
+}
+
+/* ------------------------------------------------------- order settings */
+const ORDER_SPECS = [
+  { name: "leverage", label: "Leverage", unit: "x", min: 1, max: 100, step: 1, kind: "number",
+    help: "How much buying power each margin rupee gives." },
+  { name: "margin_mode", label: "Margin mode", unit: "", min: null, max: null, step: null, kind: "select",
+    help: "ISOLATED or CROSS." },
+  { name: "margin_per_trade_inr", label: "Margin per trade", unit: "INR", min: 0.01, max: 1e9, step: 1, kind: "number",
+    help: "Margin budget applied to every entry (unless a fixed quantity is set)." },
+  { name: "fixed_quantity", label: "Fixed quantity", unit: "SOLINR", min: 0, max: 1500, step: 0.01, kind: "number",
+    help: "Optional override; empty = size by margin." },
+];
+let orderBuilt = false;
+const dirtyOrder = new Set();
+
+function renderOrderSettings(data) {
+  const values = data.order_settings || {};
+  const box = $("orderFields");
+  if (!orderBuilt && ORDER_SPECS.length) {
+    box.innerHTML = ORDER_SPECS.map((spec) => {
+      let control;
+      if (spec.kind === "select") {
+        control = `<select id="o_${spec.name}">` +
+          `<option value="ISOLATED">ISOLATED</option>` +
+          `<option value="CROSS">CROSS</option></select>`;
+      } else {
+        control = `<input type="number" id="o_${spec.name}" ` +
+          `step="${spec.step}" min="${spec.min}" max="${spec.max}" ` +
+          `inputmode="decimal" autocomplete="off">`;
+      }
+      return `<label class="pfield">` +
+        `<span class="plabel">${escapeHtml(spec.label)} <em>(${escapeHtml(spec.unit)})</em></span>` +
+        control +
+        `<span class="phelp">${escapeHtml(spec.help)}</span>` +
+        `</label>`;
+    }).join("");
+    box.querySelectorAll("select, input").forEach((el) => {
+      el.addEventListener(el.tagName === "SELECT" ? "change" : "input", () =>
+        dirtyOrder.add(el.id.replace(/^o_/, ""))
+      );
+    });
+    orderBuilt = true;
+  }
+  ORDER_SPECS.forEach((spec) => {
+    const el = $("o_" + spec.name);
+    if (!el) return;
+    if (document.activeElement !== el && !dirtyOrder.has(spec.name)) {
+      const value = values[spec.name];
+      if (spec.kind === "select") {
+        el.value = String(value || "ISOLATED").toUpperCase();
+      } else {
+        el.value = (value === null || value === undefined) ? "" : value;
+      }
+    }
+  });
+}
+
+/* ------------------------------------------------------- api settings */
+const API_SPECS = [
+  { name: "api_key", label: "API key", kind: "password" },
+  { name: "api_secret", label: "API secret", kind: "password" },
+];
+let apiBuilt = false;
+const dirtyApi = new Set();
+
+function renderApiSettings(data) {
+  const values = data.api_settings || {};
+  const box = $("apiFields");
+  if (!box) return;
+  if (!apiBuilt && API_SPECS.length) {
+    box.innerHTML = API_SPECS.map((spec) =>
+      `<label class="pfield">` +
+      `<span class="plabel">${escapeHtml(spec.label)}</span>` +
+      `<input type="password" id="a_${spec.name}" autocomplete="new-password" ` +
+      `placeholder="${values.configured ? "saved — leave blank to keep" : "not set"}">` +
+      `</label>`
+    ).join("");
+    box.querySelectorAll("input").forEach((el) => {
+      el.addEventListener("input", () => dirtyApi.add(el.id.replace(/^a_/, "")));
+    });
+    apiBuilt = true;
+  }
+  API_SPECS.forEach((spec) => {
+    const el = $("a_" + spec.name);
+    if (!el) return;
+    if (!dirtyApi.has(spec.name)) {
+      el.value = "";
+      el.placeholder = values.configured ? "saved — leave blank to keep" : "not set";
+    }
+  });
+}
+
+function collectApi() {
+  const body = {};
+  for (const spec of API_SPECS) {
+    const el = $("a_" + spec.name);
+    if (el && dirtyApi.has(spec.name)) {
+      const raw = el.value.trim();
+      if (raw) body[spec.name] = raw;
+    }
+  }
+  return body;
+}
+
+function applyApi() {
+  if (busy) return;
+  const body = collectApi();
+  if (!Object.keys(body).length) {
+    showSettingsStatus("err", "Type a new API key or secret first.");
+    return;
+  }
+  showSettingsStatus("", "Saving API credentials…");
+  act("api-settings", body, () => {
+    dirtyApi.clear();
+    showSettingsStatus("ok", "Saved — the next start uses these credentials.");
+  });
+}
+
+$("btnApplyApi").addEventListener("click", applyApi);
+
+/* ------------------------------------------------------- config dialog */
+const API_CFG_SPECS = [
+  { name: "api_key", label: "API key", kind: "password",
+    help: "Your Shark Exchange API key." },
+  { name: "api_secret", label: "API secret", kind: "password",
+    help: "Your Shark Exchange API secret." },
+];
+let apiCfgBuilt = false;
+const dirtyApiCfg = new Set();
+
+function showApiCfgStatus(kind, text) {
+  const el = $("apiCfgStatus");
+  if (!el) return;
+  el.className = "sstatus" + (kind ? " " + kind : "");
+  el.textContent = text || "";
+}
+
+function renderApiCfg() {
+  const values = (currentState && currentState.api_settings) || {};
+  const box = $("apiCfgFields");
+  if (!box) return;
+  if (!apiCfgBuilt && API_CFG_SPECS.length) {
+    box.innerHTML = API_CFG_SPECS.map((spec) =>
+      `<label class="pfield">` +
+      `<span class="plabel">${escapeHtml(spec.label)}</span>` +
+      `<input type="password" id="ac_${spec.name}" autocomplete="new-password" ` +
+      `placeholder="${values.configured ? "saved — leave blank to keep" : "not set"}">` +
+      `<span class="phelp">${escapeHtml(spec.help)}</span>` +
+      `</label>`
+    ).join("");
+    box.querySelectorAll("input").forEach((el) => {
+      el.addEventListener("input", () => dirtyApiCfg.add(el.id.replace(/^ac_/, "")));
+    });
+    apiCfgBuilt = true;
+  }
+  API_CFG_SPECS.forEach((spec) => {
+    const el = $("ac_" + spec.name);
+    if (!el) return;
+    if (!dirtyApiCfg.has(spec.name)) {
+      el.value = "";
+      el.placeholder = values.configured ? "saved — leave blank to keep" : "not set";
+    }
+  });
+  const delBtn = $("btnDeleteApiCfg");
+  if (delBtn) delBtn.style.display = values.configured ? "" : "none";
+}
+
+function openApiConfig() {
+  const dialog = $("apiConfigDialog");
+  if (!dialog) return;
+  showApiCfgStatus("", "");
+  renderApiCfg();
+  if (!dialog.open) dialog.showModal();
+}
+
+function saveApiCfg() {
+  if (busy) return;
+  const body = {};
+  for (const spec of API_CFG_SPECS) {
+    const el = $("ac_" + spec.name);
+    const raw = el ? el.value.trim() : "";
+    if (raw) body[spec.name] = raw;
+  }
+  if (!Object.keys(body).length) {
+    showApiCfgStatus("err", "Type a new API key or secret first.");
+    return;
+  }
+  showApiCfgStatus("", "Saving credentials…");
+  act("api-settings", body, () => {
+    dirtyApiCfg.clear();
+    renderApiCfg();
+    showApiCfgStatus("ok", "Saved — the next start uses these credentials.");
+  });
+}
+
+function deleteApiCfg() {
+  if (busy) return;
+  const values = (currentState && currentState.api_settings) || {};
+  if (!values.configured) {
+    showApiCfgStatus("err", "No credentials to delete.");
+    return;
+  }
+  showApiCfgStatus("", "Deleting credentials…");
+  act("clear-api-settings", {}, () => {
+    dirtyApiCfg.clear();
+    renderApiCfg();
+    showApiCfgStatus(
+      "ok",
+      "Deleted — the bot will refuse to start until new credentials are added."
+    );
+  });
+}
+
+$("btnOpenConfig").addEventListener("click", openApiConfig);
+$("btnCloseApiConfig").addEventListener("click", () => $("apiConfigDialog").close());
+$("btnCloseApiConfigTop").addEventListener("click", () => $("apiConfigDialog").close());
+$("apiConfigDialog").addEventListener("close", () => showApiCfgStatus("", ""));
+$("btnSaveApiCfg").addEventListener("click", saveApiCfg);
+$("btnDeleteApiCfg").addEventListener("click", deleteApiCfg);
+
+/* ------------------------------------------- quick order inputs (top ribbon)
+   Leverage, margin per trade and fixed quantity are the three numbers that
+get typed most often, so they also live in the header: edit and press Apply
+(Enter works too) without opening the Settings dialog. The margin MODE is not
+shown here -- it is carried over unchanged from the current settings, because
+the order-settings update is always a complete set. */
+const RIBBON_SPECS = [
+  { name: "leverage", label: "Leverage (x)", min: 1, max: 100, step: 1,
+    help: "Buying power per margin rupee (1-100)." },
+  { name: "margin_per_trade_inr", label: "Margin / trade (INR)", min: 0, max: 1e9, step: 1,
+    help: "Margin budget for every entry, unless a fixed quantity is set." },
+  { name: "fixed_quantity", label: "Fixed qty", min: 0, max: 1500, step: 0.01,
+    optional: true, help: "Optional override. Empty = size by margin." },
+];
+let ribbonBuilt = false;
+const dirtyRibbon = new Set();
+
+function buildRibbon() {
+  const box = $("ribbonInputs");
+  if (!box || ribbonBuilt) return;
+  box.innerHTML = RIBBON_SPECS.map((spec) =>
+    `<label class="rfield" title="${escapeHtml(spec.help || "")}">` +
+      `<span class="rlabel">${escapeHtml(spec.label)}</span>` +
+      `<input type="number" id="r_${spec.name}" step="${spec.step}" ` +
+        `min="${spec.min}" max="${spec.max}" inputmode="decimal" ` +
+        `placeholder="${spec.optional ? "auto" : ""}" autocomplete="off">` +
+    `</label>`
+  ).join("");
+  box.querySelectorAll("input").forEach((el) => {
+    el.addEventListener("input", () => dirtyRibbon.add(el.id.replace(/^r_/, "")));
+    el.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") { e.preventDefault(); applyRibbon(); }
+    });
+  });
+  const btn = $("btnRibbonApply");
+  if (btn) btn.addEventListener("click", () => applyRibbon());
+  ribbonBuilt = true;
+}
+
+function renderRibbon(data) {
+  buildRibbon();
+  const values = data.order_settings || {};
+  RIBBON_SPECS.forEach((spec) => {
+    const el = $("r_" + spec.name);
+    if (!el) return;
+    // never overwrite what the user is typing or has typed but not applied
+    if (document.activeElement !== el && !dirtyRibbon.has(spec.name)) {
+      const value = values[spec.name];
+      el.value = (value === null || value === undefined) ? "" : value;
+    }
+    el.disabled = busy;
+  });
+  const btn = $("btnRibbonApply");
+  if (btn) btn.disabled = busy;
+}
+
+function fmtRibbonValue(value) {
+  if (value === null || value === undefined || value === "") return "auto";
+  return String(value);
+}
+
+async function applyRibbon() {
+  if (busy) return;
+  buildRibbon();
+  const prev = (currentState && currentState.order_settings) || {};
+  // the order-settings update is a complete set, so keep the current mode
+  const body = { margin_mode: String(prev.margin_mode || "ISOLATED").toUpperCase() };
+  for (const spec of RIBBON_SPECS) {
+    const el = $("r_" + spec.name);
+    if (!el) { showNotice("err", "The quick inputs are not ready yet."); return; }
+    const raw = el.value.trim();
+    if (raw === "") {
+      if (spec.optional) { body[spec.name] = ""; continue; }  // blank qty = size by margin
+      showNotice("err", "Please fill in " + spec.label + ".");
+      el.focus();
+      return;
+    }
+    body[spec.name] = raw;
+  }
+
+  const lines = [];
+  RIBBON_SPECS.forEach((spec) => {
+    const before = fmtRibbonValue(prev[spec.name]);
+    const after = fmtRibbonValue(body[spec.name]);
+    if (before !== after) lines.push(spec.label + ": " + before + " → " + after);
+  });
+  if (!lines.length) {
+    showNotice("ok", "Nothing changed — the quick inputs already match.");
+    return;
+  }
+  const live = !!(currentState && currentState.bot && currentState.bot.mode === "LIVE");
+  const ok = await askConfirm(
+    live ? "Apply quick sizing while LIVE?" : "Apply quick sizing?",
+    "These values will change:\n" + lines.join("\n") +
+      (live ? "\n\nThe bot is LIVE — the next real order uses them." : ""),
+    "Apply",
+    live
+  );
+  if (!ok) return;
+  act("order-settings", body, () => {
+    dirtyRibbon.clear();
+    showNotice("ok", "Quick sizing applied — the next order uses it.");
+  });
+}
+
+function collectOrder() {
+  const body = {};
+  for (const spec of ORDER_SPECS) {
+    const el = $("o_" + spec.name);
+    if (spec.kind === "select") { body[spec.name] = el ? el.value : ""; continue; }
+    const raw = el ? el.value.trim() : "";
+    if (raw === "") {
+      if (spec.name === "fixed_quantity") { body[spec.name] = ""; continue; }
+      return { error: spec.label };
+    }
+    body[spec.name] = raw;
+  }
+  return { body };
+}
+
+/* ------------------------------------------------------- ladder settings */
+const LADDER_SPECS = [
+  { name: "enabled", label: "Target ladder", unit: "", min: null, max: null, step: null, kind: "select",
+    help: "On = book profit at each rung and restart one step higher." },
+  { name: "step", label: "Step (target)", unit: "INR", min: 1, max: 1e9, step: 1, kind: "number",
+    help: "Each rung = money in hand + step." },
+  { name: "max_gap_enabled", label: "Max gap", unit: "", min: null, max: null, step: null, kind: "select",
+    help: "On = keep the next rung at most this far above the money in hand." },
+  { name: "max_gap", label: "Max gap value", unit: "INR", min: 0, max: 1e9, step: 1, kind: "number",
+    help: "Ceiling: next rung ≤ money in hand + this. 0 = not configured." },
+  { name: "seed_ticks", label: "Seed ticks", unit: "ticks", min: 1, max: 1000, step: 1, kind: "number",
+    help: "Distinct ticks after a rung before a new line may form." },
+];
+let ladderBuilt = false;
+const dirtyLadder = new Set();
+
+function renderLadderSettings(data) {
+  const values = data.ladder_settings || {};
+  const box = $("ladderFields");
+  if (!ladderBuilt && LADDER_SPECS.length) {
+    box.innerHTML = LADDER_SPECS.map((spec) => {
+      let control;
+      if (spec.kind === "select") {
+        control = `<select id="l_${spec.name}">` +
+          `<option value="true">ON</option><option value="false">OFF</option></select>`;
+      } else {
+        control = `<input type="number" id="l_${spec.name}" ` +
+          `step="${spec.step}" min="${spec.min}" max="${spec.max}" ` +
+          `inputmode="decimal" autocomplete="off">`;
+      }
+      return `<label class="pfield">` +
+        `<span class="plabel">${escapeHtml(spec.label)} <em>(${escapeHtml(spec.unit)})</em></span>` +
+        control +
+        `<span class="phelp">${escapeHtml(spec.help)}</span>` +
+        `</label>`;
+    }).join("");
+    box.querySelectorAll("select, input").forEach((el) => {
+      el.addEventListener(el.tagName === "SELECT" ? "change" : "input", () =>
+        dirtyLadder.add(el.id.replace(/^l_/, ""))
+      );
+    });
+    ladderBuilt = true;
+  }
+  LADDER_SPECS.forEach((spec) => {
+    const el = $("l_" + spec.name);
+    if (!el) return;
+    if (document.activeElement !== el && !dirtyLadder.has(spec.name)) {
+      const value = values[spec.name];
+      if (spec.kind === "select") {
+        el.value = value ? "true" : "false";
+      } else {
+        el.value = (value === null || value === undefined) ? "" : value;
+      }
+    }
+  });
+}
+
+function collectLadder() {
+  const body = {};
+  for (const spec of LADDER_SPECS) {
+    const el = $("l_" + spec.name);
+    if (spec.kind === "select") { body[spec.name] = el ? el.value : ""; continue; }
+    const raw = el ? el.value.trim() : "";
+    if (raw === "") return { error: spec.label };
+    body[spec.name] = raw;
+  }
+  return { body };
+}
+
+/* -------------------------------------------------------- auto rounds */
+/* One round trades for a set time, a set profit, or whichever comes first;
+   then every position is squared off, the bot rests, and the next round
+   starts with a fresh Base Line.  Times are entered in MINUTES because that
+   is what an operator actually measures a round in. */
+const ROUND_SPECS = [
+  { name: "enabled", label: "Auto rounds", kind: "select",
+    options: [["true", "ON"], ["false", "OFF"]],
+    help: "ON = repeat: trade a round, stop, rest, start again." },
+  { name: "mode", label: "Round ends on", kind: "select",
+    options: [["either", "Time or profit (first one)"], ["time", "Time only"], ["profit", "Profit only"]],
+    help: "Which limit ends a round." },
+  { name: "seconds", label: "Round time", unit: "minutes", kind: "number",
+    min: 0, max: 10080, step: 1,
+    help: "How long one round may trade. 0 = no time limit." },
+  { name: "profit", label: "Round profit", unit: "INR", kind: "number",
+    min: 0, max: 1e9, step: 1,
+    help: "Profit this round must earn to end it. 0 = no profit limit." },
+  { name: "pause_seconds", label: "Rest between rounds", unit: "minutes", kind: "number",
+    min: 0, max: 10080, step: 1,
+    help: "Time to stay flat before the next round starts." },
+  { name: "start_at", label: "First start at", unit: "HH:MM", kind: "time",
+    help: "The very first round waits until this clock time. Empty = start now. " +
+          "A time already passed today starts immediately; later rounds are " +
+          "chained by the rest above, not by this time." },
+];
+let roundsBuilt = false;
+const dirtyRounds = new Set();
+
+/* The main-page card.  It is drawn from the LIVE bot state when the bot is
+   running, and from the saved settings when it is stopped — so the operator
+   can always see what a round is set to do, before pressing Start. */
+function renderRoundsCard(live, saved) {
+  const rounds = live || {};
+  const settings = saved || {};
+  const enabled = live ? !!rounds.enabled : !!settings.enabled;
+  const mode = String((live ? rounds.mode : settings.mode) || "either").toLowerCase();
+  const seconds = Number(live ? rounds.seconds : settings.seconds) || 0;
+  const profit = Number(live ? rounds.profit : settings.profit) || 0;
+  const pause = Number(live ? rounds.pause_seconds : settings.pause_seconds) || 0;
+  const startAt = String((live ? rounds.start_at : settings.start_at) || "");
+
+  let state = "off";
+  if (enabled) {
+    if (!live) {
+      state = startAt
+        ? "saved — first round waits for " + startAt.slice(0, 5)
+        : "saved — starts with the bot";
+    } else if (rounds.scheduled) {
+      state = "waiting for " + startAt.slice(0, 5) + " (" + fmtCountdown(rounds.start_in_s) + ")";
+    } else if (rounds.resting) state = "resting " + fmtCountdown(rounds.rest_left_s);
+    else if (rounds.trading) state = "trading";
+    else state = "starting…";
+  }
+  setText("roundState", state);
+  setText("roundIndex", live && enabled && rounds.index ? "#" + rounds.index : "—");
+  setText(
+    "roundTimeLeft",
+    !enabled || mode === "profit" || seconds <= 0
+      ? "no time limit"
+      : live && rounds.time_left_s !== null && rounds.time_left_s !== undefined
+        ? fmtCountdown(rounds.time_left_s)
+        : fmtCountdown(seconds) + " per round"
+  );
+  const thisRound = live ? rounds.round_pnl : null;
+  setText(
+    "roundPnl",
+    thisRound === null || thisRound === undefined
+      ? (enabled ? "—" : "—")
+      : fmtMoney(thisRound, true) + " this round",
+    thisRound === null || thisRound === undefined ? "flat" : cls(thisRound)
+  );
+
+  const limits = [];
+  if (seconds > 0 && mode !== "profit") limits.push(fmtCountdown(seconds));
+  if (profit > 0 && mode !== "time") limits.push(fmtMoney(profit, false) + " profit");
+  setText("roundTarget", enabled ? (limits.join(" or ") || "—") : "—");
+
+  if (!enabled) {
+    setText(
+      "roundNote",
+      "Auto rounds are off — the bot trades continuously once started."
+    );
+    return;
+  }
+  const pauseText = pause > 0
+    ? `The bot rests ${fmtCountdown(pause)} between rounds.`
+    : "The next round starts immediately.";
+  if (live && rounds.scheduled) {
+    setText(
+      "roundNote",
+      `Waiting for the first round to start at ${startAt.slice(0, 5)}. ` +
+      "Nothing trades until then; the schedule applies to the first round only."
+    );
+  } else if (live && rounds.last_reason) {
+    setText("roundNote", `Last round ended: ${rounds.last_reason}. ${pauseText}`);
+  } else {
+    setText(
+      "roundNote",
+      (startAt ? `The first round starts at ${startAt.slice(0, 5)}. ` : "") +
+      "A round ends on the limit above, squares off every position, then repeats. " +
+      pauseText
+    );
+  }
+}
+
+function renderRibbonTimer(data, bot) {
+  const box = $("ribbonTimer");
+  if (!box) return;
+  const saved = data.round_settings || {};
+  const live = bot && bot.rounds ? bot.rounds : null;
+  const enabled = live ? !!live.enabled : !!saved.enabled;
+  if (!enabled) {
+    box.hidden = true;
+    return;
+  }
+  box.hidden = false;
+
+  const mode = String((live ? live.mode : saved.mode) || "either").toLowerCase();
+  const seconds = Number(live ? live.seconds : saved.seconds) || 0;
+  const profit = Number(live ? live.profit : saved.profit) || 0;
+  const startAt = String((live ? live.start_at : saved.start_at) || "").slice(0, 5);
+  const timeOn = seconds > 0 && mode !== "profit";
+  const profitOn = profit > 0 && mode !== "time";
+
+  /* ---- when the next trading stretch begins (the "start" countdown) ---- */
+  let startLabel = "Start";
+  let startValue = "—";
+  if (!live) {
+    startLabel = startAt ? "Start at" : "Start";
+    startValue = startAt || "on bot start";
+  } else if (live.scheduled) {
+    startLabel = startAt ? "Start at " + startAt : "Start";
+    startValue = "in " + fmtCountdown(live.start_in_s);
+  } else if (live.resting) {
+    startLabel = "Rest";
+    startValue = "in " + fmtCountdown(live.rest_left_s);
+  } else if (live.trading) {
+    startValue = "trading now";
+  } else {
+    startValue = "…";
+  }
+  setText("rtStartLabel", startLabel);
+  setText("rtStartValue", startValue);
+
+  /* ---- when this round stops (the "stop" countdown) ---- */
+  let stopLabel = "Stop";
+  let stopValue = "—";
+  if (!timeOn) {
+    stopValue = profitOn ? "at " + fmtMoney(profit, false) + " profit" : "no limit";
+  } else if (live && live.trading && live.time_left_s !== null && live.time_left_s !== undefined) {
+    stopValue = "in " + fmtCountdown(live.time_left_s);
+    if (profitOn) stopValue += " · +" + fmtMoney(profit, false);
+  } else {
+    stopValue = fmtCountdown(seconds) + " / round";
+    if (profitOn) stopValue += " · +" + fmtMoney(profit, false);
+  }
+  setText("rtStopLabel", stopLabel);
+  setText("rtStopValue", stopValue);
+
+  /* ---- warmup: waiting, line forming, arming, in a trade, watching ---- */
+  let state = "warmup";
+  let tone = "warm";
+  if (!live) {
+    state = "saved";
+    tone = "";
+  } else if (live.scheduled) {
+    state = "warmup";
+    tone = "warm";
+  } else if (live.resting) {
+    state = "resting";
+    tone = "rest";
+  } else {
+    const eng = bot.engine || {};
+    if (eng.baseline === null || eng.baseline === undefined) {
+      const distinct = Math.max(0, Number(eng.distinct) || 0);
+      const need = Math.max(1, Number(eng.seed_ticks) || 1);
+      state = "warming up " + Math.min(distinct, need) + "/" + need;
+      tone = "warm";
+    } else if (eng.pending_entry) {
+      state = "arming " + String(eng.pending_entry).toUpperCase();
+      tone = "warm";
+    } else if (eng.side && eng.side !== "none") {
+      state = "in trade";
+      tone = "run";
+    } else {
+      state = "watching";
+      tone = "run";
+    }
+  }
+  const chip = $("rtState");
+  if (chip) {
+    chip.textContent = state;
+    chip.className = "rt-state" + (tone ? " " + tone : "");
+  }
+  box.title = startAt
+    ? "Auto rounds — the first round waits for " + startAt + ", then repeats."
+    : "Auto rounds — periodic start and stop.";
+}
+
+function renderRoundSettings(data) {
+  const values = data.round_settings || {};
+  const box = $("roundFields");
+  if (!box) return;
+  if (!roundsBuilt && ROUND_SPECS.length) {
+    box.innerHTML = ROUND_SPECS.map((spec) => {
+      let control;
+      if (spec.kind === "select") {
+        control = `<select id="rd_${spec.name}">` +
+          spec.options.map(([value, text]) =>
+            `<option value="${escapeHtml(value)}">${escapeHtml(text)}</option>`
+          ).join("") + `</select>`;
+      } else if (spec.kind === "time") {
+        control = `<input type="time" id="rd_${spec.name}" autocomplete="off">`;
+      } else {
+        control = `<input type="number" id="rd_${spec.name}" ` +
+          `step="${spec.step}" min="${spec.min}" max="${spec.max}" ` +
+          `inputmode="decimal" autocomplete="off">`;
+      }
+      return `<label class="pfield">` +
+        `<span class="plabel">${escapeHtml(spec.label)} ` +
+          `<em>${escapeHtml(spec.unit ? "(" + spec.unit + ")" : "")}</em></span>` +
+        control +
+        `<span class="phelp">${escapeHtml(spec.help)}</span>` +
+        `</label>`;
+    }).join("");
+    box.querySelectorAll("select, input").forEach((el) => {
+      el.addEventListener(el.tagName === "SELECT" ? "change" : "input", () =>
+        dirtyRounds.add(el.id.replace(/^rd_/, ""))
+      );
+    });
+    roundsBuilt = true;
+  }
+  ROUND_SPECS.forEach((spec) => {
+    const el = $("rd_" + spec.name);
+    if (!el) return;
+    if (document.activeElement === el || dirtyRounds.has(spec.name)) return;
+    const value = values[spec.name];
+    if (spec.kind === "select") {
+      el.value = String(value === undefined || value === null ? "" : value).toLowerCase();
+    } else if (spec.kind === "time") {
+      // "HH:MM:SS" stored, "HH:MM" shown by the browser's time input
+      el.value = String(value || "").slice(0, 5);
+    } else if (spec.name === "seconds" || spec.name === "pause_seconds") {
+      // stored in seconds, shown in minutes
+      const secs = Number(value);
+      el.value = Number.isFinite(secs) ? Math.round((secs / 60) * 100) / 100 : 0;
+    } else {
+      el.value = (value === null || value === undefined) ? 0 : value;
+    }
+  });
+}
+
+function collectRounds() {
+  const body = {};
+  for (const spec of ROUND_SPECS) {
+    const el = $("rd_" + spec.name);
+    if (!el) return { error: spec.label };
+    if (spec.kind === "select") { body[spec.name] = el.value; continue; }
+    if (spec.kind === "time") { body[spec.name] = el.value.trim(); continue; }
+    const raw = el.value.trim();
+    const minutes = raw === "" ? 0 : Number(raw);
+    if (!Number.isFinite(minutes) || minutes < 0) return { error: spec.label };
+    body[spec.name] = spec.name === "profit" ? minutes : Math.round(minutes * 60);
+  }
+  return { body };
+}
+
+function applyRounds() {
+  if (busy) return;
+  const collected = collectRounds();
+  if (collected.error) {
+    showSettingsStatus("err", "Please fill in " + collected.error + ".");
+    return;
+  }
+  const body = collected.body;
+  const summary = body.enabled === "true"
+    ? (body.start_at
+        ? "Auto rounds ON — the first round starts at " + body.start_at + ". "
+        : "Auto rounds ON — the first round starts immediately. ") +
+      "A round ends after " +
+      [
+        body.mode !== "profit" && body.seconds > 0
+          ? fmtCountdown(body.seconds) + " of trading"
+          : null,
+        body.mode !== "time" && body.profit > 0
+          ? fmtMoney(body.profit, false) + " of profit"
+          : null,
+      ].filter(Boolean).join(" or ") +
+      "; then every position is squared off and the bot rests " +
+      fmtCountdown(body.pause_seconds) + " before the next round."
+    : "Auto rounds OFF — the bot trades continuously.";
+  showSettingsStatus("", "Applying auto rounds…");
+  act("round-settings", body, () => {
+    dirtyRounds.clear();
+    showSettingsStatus("ok", summary);
+  });
+}
+
+const roundBtn = $("btnApplyRounds");
+if (roundBtn) roundBtn.addEventListener("click", applyRounds);
+
+/* ------------------------------------------------------- symbol settings */
+/* The pair is chosen by SELECTING from the contract list — nothing is typed.
+   Every row shows the name, the maximum leverage, the last price and the 24h
+   change, exactly like the exchange's own contract list, and one click (or
+   Enter on a focused row) chooses it. */
+let contractsKey = "";
+// what the row list was built from, so a 1.5 s refresh repaints values instead
+// of rebuilding the DOM under the user's cursor
+let pickerSymbol = "";
+const dirtySymbol = new Set();
+
+function fmtPickerPrice(value) {
+  const n = Number(value);
+  if (!Number.isFinite(n) || n <= 0) return "—";
+  return n.toLocaleString("en-IN", { maximumFractionDigits: 2 });
+}
+
+function contractsOf(data) {
+  const rows = Array.isArray(data.available_contracts) ? data.available_contracts : [];
+  if (rows.length) return rows;
+  // First fetch not back yet (or it failed): show every known pair by name so
+  // the picker is never an empty box that silently swallows the selection.
+  const symbols = Array.isArray(data.available_symbols) ? data.available_symbols : [];
+  return symbols.map((symbol) => ({ symbol, name: symbol, leverage: null, last_price: null, change_pct: null }));
+}
+
+function currentSymbol(data) {
+  if (dirtySymbol.has("symbol") && pickerSymbol) return pickerSymbol;
+  return ((data.symbol_settings && data.symbol_settings.symbol) || "").trim().toUpperCase();
+}
+
+function buildPicker(rows, selected) {
+  const box = $("symbolFields");
+  if (!box) return;
+  const list = rows.map((row) => {
+    const symbol = String(row.symbol || "").toUpperCase();
+    const name = String(row.name || symbol);
+    return (
+      `<button type="button" class="pick" data-symbol="${escapeHtml(symbol)}" ` +
+        `title="Trade ${escapeHtml(symbol)}">` +
+        `<span class="p-sym">` +
+          `<span class="p-code">${escapeHtml(symbol)}</span>` +
+          `<span class="p-name">${escapeHtml(name)}</span>` +
+        `</span>` +
+        `<span class="p-lev" data-f="lev">—</span>` +
+        `<span class="p-price mono" data-f="price">—</span>` +
+        `<span class="p-chg" data-f="chg">—</span>` +
+      `</button>`
+    );
+  }).join("");
+  box.innerHTML =
+    `<span class="plabel" style="display:block;margin-bottom:6px">` +
+      `Trading pair <em>(market)</em></span>` +
+    `<div class="picker" id="s_picker" role="listbox" aria-label="Trading pair">` +
+      (list || `<div class="p-empty">No contracts were listed by the exchange.</div>`) +
+    `</div>` +
+    `<span class="phelp" style="display:block;margin-top:6px">` +
+      `Select the contract the bot trades. Applies from the next start.</span>` +
+    `<p class="note" id="s_picked" style="margin:8px 0 0"></p>`;
+
+  box.querySelectorAll(".pick").forEach((row) => {
+    row.setAttribute("role", "option");
+    row.setAttribute("aria-selected", "false");
+    row.addEventListener("click", () => selectContract(row.dataset.symbol || ""));
+    // keyboard: Space also chooses (a <button> already fires click on Enter)
+    row.addEventListener("keydown", (event) => {
+      if (event.key === " " || event.key === "Spacebar") {
+        event.preventDefault();
+        selectContract(row.dataset.symbol || "");
+      }
+    });
+  });
+  pickerSymbol = selected;
+}
+
+function selectContract(symbol) {
+  pickerSymbol = String(symbol || "").toUpperCase();
+  if (pickerSymbol) dirtySymbol.add("symbol");
+  paintPicker();
+}
+
+function paintPicker() {
+  const rows = document.querySelectorAll("#s_picker .pick");
+  rows.forEach((row) => {
+    const symbol = row.dataset.symbol || "";
+    const chosen = symbol === pickerSymbol;
+    row.classList.toggle("sel", chosen);
+    row.setAttribute("aria-selected", chosen ? "true" : "false");
+  });
+  const picked = $("s_picked");
+  if (picked) {
+    picked.textContent = pickerSymbol
+      ? "Selected: " + pickerSymbol + " — press Apply all settings to save it."
+      : "";
+  }
+}
+
+function renderSymbolSettings(data) {
+  const rows = contractsOf(data);
+  const selected = currentSymbol(data);
+  // rebuild only when the contract SET changes; otherwise repaint the numbers,
+  // so a refresh never yanks the list out from under the user's cursor
+  const key = rows.map((row) => String(row.symbol)).join("|");
+  if (key !== contractsKey || !$("s_picker")) {
+    buildPicker(rows, selected);
+    contractsKey = key;
+  } else if (!dirtySymbol.has("symbol")) {
+    pickerSymbol = selected;
+  }
+
+  rows.forEach((row) => {
+    const symbol = String(row.symbol || "").toUpperCase();
+    const el = document.querySelector(`#s_picker .pick[data-symbol="${symbol}"]`);
+    if (!el) return;
+    const lev = Number(row.leverage);
+    const levEl = el.querySelector('[data-f="lev"]');
+    if (levEl) levEl.textContent = Number.isFinite(lev) && lev > 0 ? "Upto " + lev + "x" : "—";
+    const priceEl = el.querySelector('[data-f="price"]');
+    if (priceEl) priceEl.textContent = fmtPickerPrice(row.last_price);
+    const chgEl = el.querySelector('[data-f="chg"]');
+    if (chgEl) {
+      const chg = Number(row.change_pct);
+      if (Number.isFinite(chg)) {
+        chgEl.textContent = (chg > 0 ? "+" : "") + chg.toFixed(3) + "%";
+        chgEl.className = "p-chg " + (chg >= 0 ? "up" : "down");
+      } else {
+        chgEl.textContent = "—";
+        chgEl.className = "p-chg";
+      }
+    }
+  });
+
+  const err = data.contracts_error || data.symbols_error;
+  if (err) {
+    const picked = $("s_picked");
+    if (picked) picked.textContent = "Contract list unavailable: " + err;
+  }
+  paintPicker();
+}
+
+function collectSymbol() {
+  const symbol = pickerSymbol || currentSymbol(currentState || {});
+  if (!symbol) return { error: "Trading pair" };
+  return { body: { symbol: symbol } };
+}
+
+function changedLines(collected) {
+  const prev = currentState || {};
+  const lines = [];
+  const push = (label, oldV, newV) => {
+    const o = oldV === "" || oldV === null || oldV === undefined ? "(unset)" : String(oldV);
+    const n = String(newV);
+    if (o !== n) lines.push(label + ": " + o + " → " + n);
+  };
+  (paramSpecs || []).forEach((spec) => {
+    if (collected[0].body[spec.name] !== undefined) {
+      push(spec.label, prev.params && prev.params[spec.name], collected[0].body[spec.name]);
+    }
+  });
+  ORDER_SPECS.forEach((spec) => {
+    if (collected[1].body[spec.name] !== undefined) {
+      push(spec.label, prev.order_settings && prev.order_settings[spec.name], collected[1].body[spec.name]);
+    }
+  });
+  LADDER_SPECS.forEach((spec) => {
+    if (collected[2].body[spec.name] !== undefined) {
+      push(spec.label, prev.ladder_settings && prev.ladder_settings[spec.name], collected[2].body[spec.name]);
+    }
+  });
+  const sym = collected[3] && collected[3].body;
+  if (sym && sym.symbol !== undefined) {
+    push("Trading pair", prev.symbol_settings && prev.symbol_settings.symbol, sym.symbol);
+  }
+  return lines;
+}
+
+$("btnApplySettings").addEventListener("click", async () => {
+  if (busy || !paramSpecs.length) return;
+  const collected = [collectParams(), collectOrder(), collectLadder(), collectSymbol()];
+  for (const part of collected) {
+    if (part.error) {
+      showSettingsStatus("err", "Please fill in " + part.error + ".");
+      return;
+    }
+  }
+  const changes = changedLines(collected);
+  const body = changes.length
+    ? "These values will change:\n" + changes.join("\n")
+    : "No values actually change — apply anyway?";
+  const ok = await askConfirm("Apply settings?", body, "Apply", false);
+  if (!ok) return;
+  act("import", {
+    params: collected[0].body,
+    order_settings: collected[1].body,
+    ladder_settings: collected[2].body,
+    symbol_settings: collected[3].body,
+  }, () => {
+    dirtyParams.clear();
+    dirtyOrder.clear();
+    dirtyLadder.clear();
+    dirtySymbol.clear();
+    showSettingsStatus("ok", "Applied — the bot uses these now.");
+  });
+});
+
+/* -------------------------------------------------------------------- poll */
+let pollTimer = null;
+let pollCtrl = null;
+let lastOkAt = 0;
+
+async function refresh() {
+  clearTimeout(pollTimer);
+  if (pollCtrl) pollCtrl.abort();
+  pollCtrl = new AbortController();
+  const timeout = setTimeout(() => pollCtrl.abort(), 4000);
+
+  try {
+    const response = await fetch("/api/state", { cache: "no-store", signal: pollCtrl.signal });
+    if (!response.ok) throw new Error("HTTP " + response.status);
+    const state = await response.json();
+    lastOkAt = Date.now();
+    const chip = $("connChip");
+    if (chip) { chip.className = "chip ok"; chip.textContent = "FEED: LIVE"; }
+    render(state);
+  } catch (err) {
+    if (err.name !== "AbortError") {
+      const age = lastOkAt ? Math.round((Date.now() - lastOkAt) / 1000) + "s ago" : "never";
+      const chip = $("connChip");
+      if (chip) { chip.className = "chip err"; chip.textContent = "FEED: offline (" + age + ")"; }
+      const banner = $("posBanner");
+      banner.className = "banner err";
+      banner.textContent = "Lost contact with bot (" + (err.message || err) + "). Data is stale.";
+    }
+  } finally {
+    clearTimeout(timeout);
+    pollTimer = setTimeout(refresh, 1500);
+  }
+}
+
+setInterval(updateTickStatus, 1000);
+initChart();
+refresh();
+</script>
+</body>
+</html>

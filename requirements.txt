@@ -1,0 +1,2 @@
+# sharkbot uses only the Python standard library — no external dependencies.
+# Kept empty; the build installs nothing extra.
